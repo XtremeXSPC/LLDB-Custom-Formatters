@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for HTML generation used by the web visualizers.
+
+This module verifies generated HTML for list, tree, and graph visualizations,
+including traversal annotations, structural metadata, placeholder validation,
+escaping, and reuse of pre-extracted structures.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import patch
 
@@ -13,10 +26,14 @@ from LLDB_Formatters.web_visualizer import (
 
 
 def _null_pointer(name):
+    """Build a null pointer mock with a stable synthetic name."""
+
     return MockSBValue(0, is_pointer=True, name=name, address=0)
 
 
 def _make_list_with_cycle_and_prev():
+    """Build a doubly linked list fixture containing a cycle."""
+
     node3 = MockSBValue(
         children={"value": MockSBValue(30), "next": None, "prev": None},
         name="node3",
@@ -46,6 +63,8 @@ def _make_list_with_cycle_and_prev():
 
 
 def _make_tree():
+    """Build a small balanced binary-tree fixture."""
+
     left = MockSBValue(
         children={
             "left": _null_pointer("left"),
@@ -80,7 +99,11 @@ def _make_tree():
 
 
 def _make_complex_tree():
+    """Build a larger binary-tree fixture spanning multiple traversal cases."""
+
     def _leaf(value, address):
+        """Build one leaf node for the complex tree fixture."""
+
         return MockSBValue(
             children={
                 "left": _null_pointer("left"),
@@ -142,6 +165,8 @@ def _make_complex_tree():
 
 
 def _make_graph():
+    """Build a two-node cyclic graph fixture for visualization tests."""
+
     node_b = MockSBValue(
         20,
         {"value": MockSBValue(20), "neighbors": MockSBValueContainer([])},
@@ -169,7 +194,11 @@ def _make_graph():
 
 
 class TestWebVisualizer(unittest.TestCase):
+    """Verify generated HTML for the list, tree, and graph visualizers."""
+
     def test_list_visualization_html_contains_cycle_and_backward_edge_metadata(self):
+        """Ensure list HTML embeds cycle and backward-edge metadata."""
+
         html = generate_list_visualization_html(_make_list_with_cycle_and_prev())
 
         self.assertIsNotNone(html)
@@ -178,6 +207,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn("const cycleDetected = true;", html)
 
     def test_tree_visualization_html_can_annotate_inorder_traversal(self):
+        """Ensure tree HTML annotates inorder traversal labels and metadata."""
+
         html = generate_tree_visualization_html(_make_tree(), traversal_name="inorder")
 
         self.assertIsNotNone(html)
@@ -187,6 +218,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn("<th>Traversal</th><td>inorder</td>", html)
 
     def test_tree_visualization_html_uses_configured_default_traversal(self):
+        """Ensure tree HTML uses the configured default traversal when omitted."""
+
         original_strategy = g_config.tree_traversal_strategy
         g_config.tree_traversal_strategy = "postorder"
         try:
@@ -199,6 +232,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn('"label": "1: 1"', html)
 
     def test_tree_visualization_html_can_annotate_postorder_traversal(self):
+        """Ensure tree HTML annotates postorder traversal labels correctly."""
+
         html = generate_tree_visualization_html(_make_tree(), traversal_name="postorder")
 
         self.assertIsNotNone(html)
@@ -207,6 +242,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn('"label": "3: 2"', html)
 
     def test_tree_visualization_html_handles_larger_tree_across_all_orders(self):
+        """Ensure tree HTML stays correct across traversal orders on larger trees."""
+
         tree_value = _make_complex_tree()
 
         preorder_html = generate_tree_visualization_html(tree_value, traversal_name="preorder")
@@ -233,6 +270,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertNotIn("[invalid]", postorder_html)
 
     def test_tree_visualization_html_embeds_structural_layout_metadata(self):
+        """Ensure tree HTML embeds edge slots and layout coordinates."""
+
         html = generate_tree_visualization_html(_make_complex_tree(), traversal_name="preorder")
 
         self.assertIsNotNone(html)
@@ -242,6 +281,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn('"y": 0', html)
 
     def test_graph_visualization_html_marks_undirected_mode(self):
+        """Ensure graph HTML reports undirected mode explicitly."""
+
         html = generate_graph_visualization_html(_make_graph(), directed=False)
 
         self.assertIsNotNone(html)
@@ -249,6 +290,8 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn("<th>Mode</th><td>Undirected</td>", html)
 
     def test_tree_visualization_html_escapes_variable_and_type_names(self):
+        """Ensure tree HTML escapes variable and type names before rendering."""
+
         tree_value = _make_tree()
         tree_value._name = 'tree<script>alert("x")</script>'
         tree_value._type_name = 'MyBinaryTree<Foo<int> & "quoted">'
@@ -261,12 +304,16 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertNotIn('tree<script>alert("x")</script>', html)
 
     def test_generate_html_reports_unreplaced_placeholders(self):
+        """Ensure raw template generation reports unreplaced placeholders."""
+
         html = _generate_html("tree_visualizer.html", {"__NODES_DATA__": "[]"})
 
         self.assertIn("unreplaced placeholders", html)
         self.assertIn("__EDGES_DATA__", html)
 
     def test_generate_list_visualization_html_can_reuse_pre_extracted_data(self):
+        """Ensure list HTML generation can reuse a pre-extracted structure."""
+
         list_value = _make_list_with_cycle_and_prev()
         extraction = extract_linear_structure(list_value)
 

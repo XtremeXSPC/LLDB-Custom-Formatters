@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for renderer payload builders and DOT export helpers.
+
+This module verifies that extracted list, tree, and graph structures are
+converted into deterministic web payloads and DOT output with stable ordering,
+escaping, and structural annotations.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 
 from LLDB_Formatters.extraction import (
@@ -20,7 +33,11 @@ from LLDB_Formatters.renderers import (
 
 
 class TestRenderers(unittest.TestCase):
+    """Verify stable payload generation and DOT serialization helpers."""
+
     def test_build_list_renderer_payload_marks_cycle_edges(self):
+        """Ensure cyclic list payloads mark the back edge explicitly."""
+
         extracted_list = ExtractedLinearStructure(
             size=3,
             is_doubly_linked=False,
@@ -45,6 +62,8 @@ class TestRenderers(unittest.TestCase):
         )
 
     def test_build_list_renderer_payload_adds_backward_edges_for_doubly_linked_lists(self):
+        """Ensure doubly linked lists expose backward edges in the payload."""
+
         extracted_list = ExtractedLinearStructure(
             size=3,
             is_doubly_linked=True,
@@ -73,6 +92,8 @@ class TestRenderers(unittest.TestCase):
         )
 
     def test_build_tree_renderer_payload_is_deterministic(self):
+        """Ensure tree payloads keep deterministic ordering and layout."""
+
         extracted_tree = ExtractedTreeStructure(
             size=3,
             root_address=0x20,
@@ -118,6 +139,8 @@ class TestRenderers(unittest.TestCase):
         self.assertLess(root_node["x"], right_node["x"])
 
     def test_build_tree_renderer_payload_uses_binary_slots_instead_of_address_sorting(self):
+        """Ensure binary tree payloads honor left and right slots over address order."""
+
         extracted_tree = ExtractedTreeStructure(
             size=3,
             root_address=0x20,
@@ -153,6 +176,8 @@ class TestRenderers(unittest.TestCase):
         self.assertLess(left_node["x"], right_node["x"])
 
     def test_build_graph_renderer_payload_can_be_undirected(self):
+        """Ensure undirected graph payloads collapse mirrored directed edges."""
+
         extracted_graph = ExtractedGraphStructure(
             num_nodes=2,
             num_edges=2,
@@ -178,6 +203,8 @@ class TestRenderers(unittest.TestCase):
         self.assertNotIn("arrows", payload["edges_data"][0])
 
     def test_render_graph_dot_escapes_labels_and_sorts_output(self):
+        """Ensure graph DOT output escapes labels and sorts nodes deterministically."""
+
         extracted_graph = ExtractedGraphStructure(
             num_nodes=2,
             num_edges=1,
@@ -200,6 +227,8 @@ class TestRenderers(unittest.TestCase):
         self.assertIn("Node_0x20 -> Node_0x10;", dot)
 
     def test_render_graph_dot_uses_undirected_edges_when_requested(self):
+        """Ensure graph DOT output uses undirected edges when requested."""
+
         extracted_graph = ExtractedGraphStructure(
             num_nodes=2,
             num_edges=2,
@@ -220,6 +249,8 @@ class TestRenderers(unittest.TestCase):
         self.assertNotIn("->", dot)
 
     def test_render_tree_dot_annotates_traversal_order(self):
+        """Ensure tree DOT output annotates traversal order in node labels."""
+
         extracted_tree = ExtractedTreeStructure(
             size=3,
             root_address=0x20,
@@ -253,6 +284,8 @@ class TestRenderers(unittest.TestCase):
         self.assertLess(dot.index("Node_0x20:sw -> Node_0x10:n;"), dot.index("Node_0x20:se -> Node_0x30:n;"))
 
     def test_render_tree_dot_reserves_missing_binary_slots_with_placeholders(self):
+        """Ensure tree DOT output reserves missing binary slots with placeholders."""
+
         extracted_tree = ExtractedTreeStructure(
             size=2,
             root_address=0x20,
@@ -272,6 +305,8 @@ class TestRenderers(unittest.TestCase):
         self.assertIn('{ rank=same; Null_0x20_L; Node_0x30; }', dot)
 
     def test_build_tree_renderer_payload_strips_ansi_sequences(self):
+        """Ensure tree payload labels strip ANSI escape sequences."""
+
         extracted_tree = ExtractedTreeStructure(
             size=1,
             root_address=0x20,

@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for value rendering helpers used by Pretty LLDB summaries.
+
+This module verifies fallback rendering for strings, tuples, pairs, optionals,
+floating-point values, and invalid markers, together with how rendered values
+appear inside linear container summaries.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +20,8 @@ from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
 def strip_ansi(text):
+    """Remove ANSI color sequences so assertions can compare plain text."""
+
     return (
         text.replace("\x1b[33m", "")
         .replace("\x1b[32m", "")
@@ -17,12 +32,18 @@ def strip_ansi(text):
 
 
 class TestValueRendering(unittest.TestCase):
+    """Verify value-summary fallbacks and summary-level rendering behavior."""
+
     def test_string_summary_strips_outer_quotes(self):
+        """Ensure string summaries drop only the outer quote characters."""
+
         value = MockSBValue('"hello"', type_name="std::__1::string")
 
         self.assertEqual(get_value_summary(value), "hello")
 
     def test_pair_fallback_renders_first_and_second(self):
+        """Ensure pair fallbacks render the first and second elements."""
+
         pair_value = MockSBValue(
             children={"first": MockSBValue(1), "second": MockSBValue(2)},
             type_name="std::pair<int, int>",
@@ -31,6 +52,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertEqual(get_value_summary(pair_value), "(1, 2)")
 
     def test_optional_fallback_renders_libcxx_engaged_value(self):
+        """Ensure libc++ optionals render the engaged contained value."""
+
         optional_value = MockSBValue(
             children={"__engaged_": MockSBValue(1), "__val_": MockSBValue(42)},
             type_name="std::__1::optional<int>",
@@ -39,6 +62,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertEqual(get_value_summary(optional_value), "42")
 
     def test_optional_fallback_renders_libstdcxx_disengaged_value(self):
+        """Ensure libstdc++ optionals render nullopt when disengaged."""
+
         optional_value = MockSBValue(
             children={
                 "_M_payload": MockSBValue(
@@ -51,6 +76,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertEqual(get_value_summary(optional_value), "nullopt")
 
     def test_tuple_fallback_uses_indexed_children(self):
+        """Ensure tuple fallbacks use indexed child values in order."""
+
         tuple_value = MockSBValue(
             children={"[0]": MockSBValue(1, name="[0]"), "[1]": MockSBValue(2, name="[1]")},
             type_name="std::tuple<int, int>",
@@ -59,6 +86,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertEqual(get_value_summary(tuple_value), "(1, 2)")
 
     def test_linear_summary_renders_pair_payloads(self):
+        """Ensure linear summaries render pair payloads using fallback formatting."""
+
         node2 = MockSBValue(
             0,
             {
@@ -81,6 +110,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertIn("[(2, 20)]", summary)
 
     def test_float_values_are_rendered_with_more_compact_precision(self):
+        """Ensure floating-point summaries use compact normalized precision."""
+
         value = MockSBValue(None, type_name="double")
         value.GetSummary = lambda: None
         value.GetValue = lambda: "3.1400000000000001"
@@ -88,6 +119,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertEqual(get_value_summary(value), "3.14")
 
     def test_linear_summary_renders_double_payloads_compactly(self):
+        """Ensure linear summaries render double payloads with compact precision."""
+
         tail_value = MockSBValue(None, type_name="double")
         tail_value.GetSummary = lambda: None
         tail_value.GetValue = lambda: "0.30000000000000004"
@@ -116,6 +149,8 @@ class TestValueRendering(unittest.TestCase):
         self.assertIn("[3.14 -> 0.3]", summary)
 
     def test_invalid_and_unavailable_markers_respect_no_color(self):
+        """Ensure invalid and unavailable markers respect NO_COLOR output."""
+
         invalid_value = MockSBValue(valid=False)
         unavailable_value = MockSBValue(None, type_name="MyType")
         unavailable_value.GetSummary = lambda: None

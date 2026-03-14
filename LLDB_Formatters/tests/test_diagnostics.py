@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for diagnostics commands and summary-level diagnostic output.
+
+This module verifies that formatter diagnostics explain matched semantic fields,
+reuse detected structure kinds, and surface extraction diagnostics in tree
+summaries when the feature is enabled.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import Mock, patch
 
@@ -9,18 +22,28 @@ from LLDB_Formatters.tree import tree_summary_provider
 
 
 class MockResult:
+    """Collect command output messages and errors for debugger command tests."""
+
     def __init__(self):
+        """Initialize an empty command result collector."""
+
         self.messages = []
         self.error = None
 
     def AppendMessage(self, message):
+        """Record one emitted command message."""
+
         self.messages.append(message)
 
     def SetError(self, error):
+        """Record the terminal error reported by the command."""
+
         self.error = error
 
 
 def _make_debugger_for_value(name, value):
+    """Build a debugger mock that resolves one variable from the selected frame."""
+
     frame = Mock()
     frame.IsValid.return_value = True
     frame.FindVariable.side_effect = lambda variable_name: value if variable_name == name else None
@@ -40,7 +63,11 @@ def _make_debugger_for_value(name, value):
 
 
 class TestDiagnostics(unittest.TestCase):
+    """Verify diagnostics commands and diagnostic-aware summary behavior."""
+
     def test_formatter_explain_command_reports_linear_matches(self):
+        """Ensure formatter_explain reports linear field matches and node counts."""
+
         node3 = MockSBValue(30, {"value": MockSBValue(30), "next": None}, name="node3")
         node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3}, name="node2")
         list_value = MockSBValue(
@@ -61,6 +88,8 @@ class TestDiagnostics(unittest.TestCase):
         self.assertIn("Extracted nodes: 2", rendered)
 
     def test_tree_summary_appends_diagnostics_when_enabled(self):
+        """Ensure tree summaries append extraction diagnostics when enabled."""
+
         original_diagnostics_enabled = g_config.diagnostics_enabled
         g_config.diagnostics_enabled = True
         try:
@@ -87,6 +116,8 @@ class TestDiagnostics(unittest.TestCase):
             g_config.diagnostics_enabled = original_diagnostics_enabled
 
     def test_formatter_explain_reuses_detected_structure_kind(self):
+        """Ensure formatter_explain reuses the detected structure kind for extraction."""
+
         value = MockSBValue(
             children={"head": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
             name="my_list",

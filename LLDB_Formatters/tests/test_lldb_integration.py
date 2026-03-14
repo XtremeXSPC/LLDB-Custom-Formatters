@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Integration tests that exercise Pretty LLDB against a real LLDB session.
+
+This module verifies end-to-end formatter behavior with compiled C++ fixtures,
+including summaries, synthetic children, configuration commands, diagnostics,
+ABI-specific vector layouts, and DOT export commands.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,8 +26,12 @@ from LLDB_Formatters.tests.lldb_integration import (
 
 
 class TestLLDBIntegration(unittest.TestCase):
+    """Verify end-to-end formatter behavior inside real LLDB sessions."""
+
     @classmethod
     def setUpClass(cls):
+        """Build the shared LLDB smoke-test fixture or skip when unavailable."""
+
         try:
             cls.binary_path = build_fixture("lldb_smoke.cpp")
         except FileNotFoundError as error:
@@ -23,9 +40,13 @@ class TestLLDBIntegration(unittest.TestCase):
             raise unittest.SkipTest(str(error))
 
     def _run_commands(self, commands):
+        """Run one LLDB batch command sequence against the shared fixture."""
+
         return self._run_commands_for_binary(self.binary_path, commands)
 
     def _run_commands_for_binary(self, binary_path, commands):
+        """Run LLDB commands for one binary and validate the session result."""
+
         result = run_lldb_batch(binary_path, commands)
         combined_output = strip_ansi(f"{result.stdout}\n{result.stderr}")
         if (
@@ -48,18 +69,24 @@ class TestLLDBIntegration(unittest.TestCase):
         return combined_output
 
     def test_import_and_linear_summary(self):
+        """Ensure formatter import succeeds and list summaries render in LLDB."""
+
         output = self._run_commands(["frame variable my_list"])
 
         self.assertIn("my_list = size = 3", output)
         self.assertIn("[10 -> 20 -> 30]", output)
 
     def test_tree_summary_uses_real_lldb_values(self):
+        """Ensure tree summaries render correctly from real LLDB values."""
+
         output = self._run_commands(["frame variable my_tree"])
 
         self.assertIn("my_tree = size = 3", output)
         self.assertIn("[2 -> 1 -> 3] (preorder)", output)
 
     def test_linear_synthetic_children_are_available_in_real_lldb(self):
+        """Ensure synthetic linear children are exposed inside real LLDB."""
+
         output = self._run_commands(
             [
                 (
@@ -79,6 +106,8 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("SYN_LIST_CHILD1 [1] 20", output)
 
     def test_tree_synthetic_children_follow_configured_traversal_in_real_lldb(self):
+        """Ensure synthetic tree children follow the configured traversal in LLDB."""
+
         output = self._run_commands(
             [
                 "formatter_config tree_traversal_strategy inorder",
@@ -101,18 +130,24 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("SYN_TREE_VALUES 1 2 3", output)
 
     def test_string_payload_list_summary_uses_real_lldb_values(self):
+        """Ensure string payload lists render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_string_list"])
 
         self.assertIn("my_string_list = size = 3", output)
         self.assertIn("[alpha -> beta -> gamma]", output)
 
     def test_optional_payload_list_summary_uses_real_lldb_values(self):
+        """Ensure optional payload lists render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_optional_list"])
 
         self.assertIn("my_optional_list = size = 3", output)
         self.assertIn("[10 -> nullopt -> 30]", output)
 
     def test_pair_payload_tree_summary_uses_real_lldb_values(self):
+        """Ensure pair payload trees render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_pair_tree"])
 
         self.assertIn("my_pair_tree = size = 3", output)
@@ -121,18 +156,24 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("(3, 30)", output)
 
     def test_vector_summary_uses_real_lldb_values(self):
+        """Ensure vector summaries render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_vector"])
 
         self.assertIn("my_vector = size = 4", output)
         self.assertIn("[1, 2, 3, 4]", output)
 
     def test_string_vector_summary_uses_real_lldb_values(self):
+        """Ensure string vector summaries render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_string_vector"])
 
         self.assertIn("my_string_vector = size = 3", output)
         self.assertIn("[red, green, blue]", output)
 
     def test_available_vector_abi_variants_report_supported_layouts(self):
+        """Ensure available compiler variants exercise supported vector ABIs."""
+
         variants = available_compiler_variants()
         if not variants:
             raise unittest.SkipTest("No compiler variants available for ABI probing.")
@@ -175,18 +216,24 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertTrue(observed_abis)
 
     def test_smart_list_summary_uses_real_lldb_values(self):
+        """Ensure smart-pointer-backed lists render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_smart_list"])
 
         self.assertIn("my_smart_list = size = 3", output)
         self.assertIn("[10 -> 20 -> 30]", output)
 
     def test_smart_tree_summary_uses_real_lldb_values(self):
+        """Ensure smart-pointer-backed trees render correctly in real LLDB."""
+
         output = self._run_commands(["frame variable my_smart_tree"])
 
         self.assertIn("my_smart_tree = size = 3", output)
         self.assertIn("[2 -> 1 -> 3] (preorder)", output)
 
     def test_formatter_config_can_enable_diagnostics(self):
+        """Ensure diagnostics can be enabled through the real formatter command."""
+
         output = self._run_commands(
             [
                 "formatter_config diagnostics_enabled true",
@@ -200,6 +247,8 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("node_next=next", output)
 
     def test_formatter_explain_reports_real_tree_resolution(self):
+        """Ensure formatter_explain reports tree resolution data in real LLDB."""
+
         output = self._run_commands(["formatter_explain my_tree"])
 
         self.assertIn("Detected kind: tree", output)
@@ -209,6 +258,8 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("Extracted nodes: 3", output)
 
     def test_export_graph_command_creates_dot_output(self):
+        """Ensure export_graph writes DOT output from a real LLDB session."""
+
         output_file = Path(tempfile.mkdtemp(prefix="graph-export-", dir=RUNTIME_ROOT)) / "graph.dot"
         output = self._run_commands([f"export_graph my_graph {output_file}"])
 
@@ -222,6 +273,8 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("->", dot_content)
 
     def test_export_graph_command_supports_undirected_mode(self):
+        """Ensure export_graph supports undirected DOT output in real LLDB."""
+
         output_file = (
             Path(tempfile.mkdtemp(prefix="graph-export-undirected-", dir=RUNTIME_ROOT))
             / "graph.dot"
@@ -237,6 +290,8 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertNotIn("->", dot_content)
 
     def test_export_tree_command_creates_dot_output(self):
+        """Ensure export_tree writes DOT output from a real LLDB session."""
+
         output_file = Path(tempfile.mkdtemp(prefix="tree-export-", dir=RUNTIME_ROOT)) / "tree.dot"
         output = self._run_commands([f"export_tree my_tree {output_file} inorder"])
 

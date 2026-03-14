@@ -1,13 +1,15 @@
-# ---------------------------------------------------------------------- #
-# FILE: tests/test_tree_strategies.py
-#
-# DESCRIPTION:
-# This file contains the unit tests for the tree traversal strategies.
-# It uses Python's standard 'unittest' framework. The key to this test
-# suite is a more faithful mock of the lldb.SBValue API, which allows
-# the real helper functions to be tested directly with mock data,
-# removing the need for complex patching.
-# ---------------------------------------------------------------------- #
+# ============================================================================ #
+"""
+Unit tests for tree traversal strategies used by Pretty LLDB formatters.
+
+This module verifies preorder, inorder, and postorder traversal across regular,
+degenerate, truncated, and very deep trees, including DOT rendering metadata
+and configured depth-limit behavior.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
 
 import unittest
 
@@ -21,6 +23,8 @@ from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
 def _make_right_skewed_tree(depth):
+    """Build a right-skewed mock tree used by depth-limit traversal tests."""
+
     current = None
     for value in range(depth, 0, -1):
         current = MockSBValue(
@@ -31,22 +35,12 @@ def _make_right_skewed_tree(depth):
 
 
 class TestTreeStrategies(unittest.TestCase):
-    """
-    A test suite for our tree traversal strategies.
-    It builds a complex mock tree once and runs all traversal
-    strategies against it, including edge cases.
-    """
+    """Verify tree traversal strategies across common and edge-case layouts."""
 
     @classmethod
     def setUpClass(cls):
-        """
-        This method is run once before all tests.
-        We build our test tree here using the mock objects.
-        This tree is an exact representation of the one in the image.
-        All nodes, including leaves, realistically have a 'value' child member.
-        """
-        # ----- Build Nodes (from the bottom up) ----- #
-        # Leaves
+        """Build a reusable multi-level tree fixture shared by the suite."""
+
         node0 = MockSBValue(0, {"value": MockSBValue(0)})
         node2 = MockSBValue(2, {"value": MockSBValue(2)})
         node5 = MockSBValue(5, {"value": MockSBValue(5)})
@@ -55,7 +49,6 @@ class TestTreeStrategies(unittest.TestCase):
         node11 = MockSBValue(11, {"value": MockSBValue(11)})
         node18 = MockSBValue(18, {"value": MockSBValue(18)})
 
-        # Internal Nodes
         node1 = MockSBValue(1, {"left": node0, "right": node2, "value": MockSBValue(1)})
         node4 = MockSBValue(4, {"left": None, "right": node5, "value": MockSBValue(4)})
         node12 = MockSBValue(12, {"left": node11, "right": None, "value": MockSBValue(12)})
@@ -72,11 +65,11 @@ class TestTreeStrategies(unittest.TestCase):
 
         node10 = MockSBValue(10, {"left": node9, "right": node14, "value": MockSBValue(10)})
 
-        # Root
         cls.root = MockSBValue(8, {"left": node3, "right": node10, "value": MockSBValue(8)})
 
     def test_preorder_traversal(self):
-        """Verify that the PreOrder strategy produces the correct sequence."""
+        """Ensure preorder traversal yields the expected node sequence."""
+
         strategy = PreOrderTreeStrategy()
         values, _ = strategy.traverse(self.root, max_items=100)
 
@@ -90,7 +83,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(values, expected, "PreOrder traversal is incorrect")
 
     def test_inorder_traversal(self):
-        """Verify that the InOrder strategy produces the correct sequence."""
+        """Ensure inorder traversal yields the expected node sequence."""
+
         strategy = InOrderTreeStrategy()
         values, _ = strategy.traverse(self.root, max_items=100)
 
@@ -104,7 +98,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(values, expected, "InOrder traversal is incorrect")
 
     def test_postorder_traversal(self):
-        """Verify that the PostOrder strategy produces the correct sequence."""
+        """Ensure postorder traversal yields the expected node sequence."""
+
         strategy = PostOrderTreeStrategy()
         values, _ = strategy.traverse(self.root, max_items=100)
 
@@ -118,7 +113,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(values, expected, "PostOrder traversal is incorrect")
 
     def test_empty_tree(self):
-        """Verify that strategies correctly handle an empty tree (root=None)."""
+        """Ensure traversal strategies handle an empty tree root."""
+
         root = None
 
         strategy_inorder = InOrderTreeStrategy()
@@ -126,7 +122,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(values, [], "InOrder failed on empty tree")
 
     def test_root_only_tree(self):
-        """Verify that strategies work with a single-node tree."""
+        """Ensure traversal strategies handle a single-node tree."""
+
         root = MockSBValue(42, {"left": None, "right": None, "value": MockSBValue(42)})
         expected_values = ["42"]
 
@@ -139,8 +136,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(postorder_vals, expected_values, "PostOrder failed on root-only tree")
 
     def test_right_skewed_tree(self):
-        """Verify a degenerate tree (like a right-linked list)."""
-        # Structure: 1 -> 2 -> 3
+        """Ensure traversal strategies handle a right-skewed degenerate tree."""
+
         node3 = MockSBValue(3, {"value": MockSBValue(3)})
         node2 = MockSBValue(2, {"left": None, "right": node3, "value": MockSBValue(2)})
         root = MockSBValue(1, {"left": None, "right": node2, "value": MockSBValue(1)})
@@ -155,7 +152,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertEqual(post_vals, ["3", "2", "1"])
 
     def test_truncation(self):
-        """Verify that truncation with max_items works correctly."""
+        """Ensure traversal truncates cleanly when max_items is reached."""
+
         strategy = InOrderTreeStrategy()
         max_items = 5
 
@@ -166,6 +164,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertTrue(metadata.get("truncated", False), "Truncated flag was not set correctly")
 
     def test_preorder_traversal_respects_tree_depth_limit(self):
+        """Ensure preorder traversal respects the configured tree depth limit."""
+
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = 2
         try:
@@ -179,6 +179,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertTrue(metadata.get("truncated"))
 
     def test_iterative_strategies_handle_very_deep_trees_without_recursion_errors(self):
+        """Ensure iterative traversals handle very deep trees without recursion errors."""
+
         depth = 1100
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = depth + 4
@@ -199,6 +201,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertFalse(post_meta.get("depth_limited"))
 
     def test_traverse_for_dot_escapes_quotes_in_labels(self):
+        """Ensure DOT traversal escapes quotes inside rendered labels."""
+
         root = MockSBValue(
             'say "hi"',
             {"left": None, "right": None, "value": MockSBValue('say "hi"')},
@@ -210,6 +214,8 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertIn('\\"hi\\"', dot)
 
     def test_traverse_for_dot_reports_depth_limit(self):
+        """Ensure DOT traversal metadata reports depth-limited output."""
+
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = 1
         try:
@@ -222,6 +228,5 @@ class TestTreeStrategies(unittest.TestCase):
         self.assertTrue(metadata.get("truncated"))
 
 
-# This allows running the test file directly.
 if __name__ == "__main__":
     unittest.main()

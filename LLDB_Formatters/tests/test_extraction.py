@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for the shared extraction layer used by Pretty LLDB formatters.
+
+This module verifies that list, tree, and graph extraction produces stable
+normalized structures, resolves semantic fields correctly, and records
+diagnostics for cycles, hidden layouts, and traversal limits.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import Mock
 
@@ -11,6 +24,8 @@ from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 
 
 def _make_raw_pointer(pointee, name="ptr", type_name="MockNode*"):
+    """Build a mock raw pointer that optionally targets one mock node."""
+
     if pointee is None:
         return MockSBValue(value=0, is_pointer=True, name=name, type_name=type_name)
     return MockSBValue(
@@ -23,6 +38,8 @@ def _make_raw_pointer(pointee, name="ptr", type_name="MockNode*"):
 
 
 def _make_debug_vector(items, type_name="std::__debug::vector<MockNode*>"):
+    """Build a mock libstdc++ debug vector containing pointer elements."""
+
     elem_type = Mock()
     elem_type.GetByteSize.return_value = 8
 
@@ -72,6 +89,8 @@ def _make_debug_vector(items, type_name="std::__debug::vector<MockNode*>"):
 
 
 def _make_right_skewed_tree(depth):
+    """Build a right-skewed mock tree with increasing values."""
+
     current = None
     for value in range(depth, 0, -1):
         current = MockSBValue(
@@ -82,13 +101,19 @@ def _make_right_skewed_tree(depth):
 
 
 def _hide_type_fields(value):
+    """Hide reflected fields so extraction falls back to concrete children."""
+
     type_mock = value.GetType()
     type_mock.GetNumberOfFields.return_value = 0
     type_mock.GetFieldAtIndex.side_effect = IndexError("no fields exposed")
 
 
 class TestExtractionLayer(unittest.TestCase):
+    """Verify normalized extraction results across supported structures."""
+
     def test_extract_linear_structure_collects_nodes_and_diagnostics(self):
+        """Ensure linear extraction records nodes, links, and matched fields."""
+
         node3 = MockSBValue(30, {"value": MockSBValue(30), "next": None, "prev": None})
         node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3, "prev": None})
         head = MockSBValue(children={"head": node2, "size": MockSBValue(2)})
@@ -104,6 +129,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertIn("container_head=head", extraction.diagnostics.compact_summary())
 
     def test_extract_linear_structure_reports_cycle(self):
+        """Ensure linear extraction reports cycles through diagnostics."""
+
         node3 = MockSBValue(30, {"value": MockSBValue(30)})
         node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3})
         head = MockSBValue(children={"head": node2})
@@ -117,6 +144,8 @@ class TestExtractionLayer(unittest.TestCase):
         )
 
     def test_extract_linear_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        """Ensure linear extraction still resolves fields when metadata is hidden."""
+
         node3 = MockSBValue(30, {"val": MockSBValue(30), "next": None}, type_name="Node<int>")
         node2 = MockSBValue(20, {"val": MockSBValue(20), "next": node3}, type_name="Node<int>")
         _hide_type_fields(node2)
@@ -133,6 +162,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.next_field, "next")
 
     def test_extract_tree_structure_builds_nodes_and_edges(self):
+        """Ensure tree extraction builds nodes, edges, and binary metadata."""
+
         left = MockSBValue(1, {"value": MockSBValue(1)})
         right = MockSBValue(3, {"value": MockSBValue(3)})
         root = MockSBValue(2, {"left": left, "right": right, "value": MockSBValue(2)})
@@ -147,6 +178,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.child_mode, "binary")
 
     def test_extract_tree_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        """Ensure tree extraction falls back to concrete children when needed."""
+
         left = MockSBValue(1, {"value": MockSBValue(1)}, type_name="TreeNode<int>")
         right = MockSBValue(3, {"value": MockSBValue(3)}, type_name="TreeNode<int>")
         root = MockSBValue(
@@ -166,6 +199,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.child_mode, "binary")
 
     def test_extract_tree_structure_respects_depth_limit(self):
+        """Ensure tree extraction stops when the configured depth limit is reached."""
+
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = 2
         try:
@@ -180,6 +215,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual([warning.code for warning in extraction.diagnostics.warnings], ["depth_limit_reached"])
 
     def test_extract_graph_structure_builds_directional_edges(self):
+        """Ensure graph extraction preserves directed adjacency edges."""
+
         node_c = MockSBValue(30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])})
         node_b = MockSBValue(
             20, {"value": MockSBValue(20), "neighbors": MockSBValueContainer([node_c])}
@@ -216,6 +253,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.neighbors_field, "neighbors")
 
     def test_extract_graph_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        """Ensure graph extraction resolves fields from concrete children when metadata is hidden."""
+
         node_b = MockSBValue(
             20,
             {"data": MockSBValue(20), "adjacency": MockSBValueContainer([])},
@@ -244,6 +283,8 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.neighbors_field, "adjacency")
 
     def test_extract_graph_structure_supports_debug_vector_storage(self):
+        """Ensure graph extraction supports libstdc++ debug vector storage."""
+
         node_c = MockSBValue(
             30,
             {

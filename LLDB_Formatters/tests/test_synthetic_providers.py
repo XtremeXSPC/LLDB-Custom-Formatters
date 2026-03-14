@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for synthetic child providers and supporting configuration helpers.
+
+This module verifies synthetic child enumeration for list, tree, and graph
+providers, shared caching behavior, traversal limits, and parsing of synthetic
+child indices used by debugger integrations.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import patch
 
@@ -10,22 +23,34 @@ from LLDB_Formatters.tree import TreeProvider
 
 
 class MockResult:
+    """Collect command output messages and errors for configuration tests."""
+
     def __init__(self):
+        """Initialize an empty command result collector."""
+
         self.messages = []
         self.error = None
 
     def AppendMessage(self, message):
+        """Record one emitted command message."""
+
         self.messages.append(message)
 
     def SetError(self, error):
+        """Record the terminal error reported by the command."""
+
         self.error = error
 
 
 def _null_pointer(name):
+    """Build a null pointer mock with a stable synthetic name."""
+
     return MockSBValue(0, is_pointer=True, name=name, address=0)
 
 
 def _linear_fixture():
+    """Build a linked-list fixture used by synthetic linear provider tests."""
+
     node3 = MockSBValue(
         children={"value": MockSBValue(30), "next": _null_pointer("next")},
         name="node3",
@@ -59,6 +84,8 @@ def _linear_fixture():
 
 
 def _tree_fixture():
+    """Build a balanced binary-tree fixture used by traversal tests."""
+
     left = MockSBValue(
         children={
             "left": _null_pointer("left"),
@@ -100,6 +127,8 @@ def _tree_fixture():
 
 
 def _graph_fixture():
+    """Build a small directed graph fixture used by graph provider tests."""
+
     node3 = MockSBValue(
         children={"value": MockSBValue(30), "neighbors": MockSBValueContainer([])},
         name="node3",
@@ -130,6 +159,8 @@ def _graph_fixture():
 
 
 def _deep_tree_fixture(depth):
+    """Build a deep right-skewed tree fixture with stable node addresses."""
+
     current = None
     address_map = {}
     for value in range(depth, 0, -1):
@@ -151,7 +182,11 @@ def _deep_tree_fixture(depth):
 
 
 class TestSyntheticProviders(unittest.TestCase):
+    """Verify synthetic child providers, limits, and helper parsing."""
+
     def test_formatter_config_lists_synthetic_max_children(self):
+        """Ensure formatter_config lists the synthetic child limit setting."""
+
         result = MockResult()
 
         formatter_config_command(None, "", result, {})
@@ -160,6 +195,8 @@ class TestSyntheticProviders(unittest.TestCase):
         self.assertIn("synthetic_max_children", rendered)
 
     def test_linear_provider_exposes_indexed_children_in_list_order(self):
+        """Ensure the linear provider exposes indexed children in traversal order."""
+
         original_limit = g_config.synthetic_max_children
         g_config.synthetic_max_children = 8
         try:
@@ -181,6 +218,8 @@ class TestSyntheticProviders(unittest.TestCase):
             g_config.synthetic_max_children = original_limit
 
     def test_linear_provider_respects_synthetic_child_limit(self):
+        """Ensure the linear provider respects the configured child limit."""
+
         original_limit = g_config.synthetic_max_children
         g_config.synthetic_max_children = 2
         try:
@@ -193,6 +232,8 @@ class TestSyntheticProviders(unittest.TestCase):
             g_config.synthetic_max_children = original_limit
 
     def test_linear_provider_caches_children_between_queries(self):
+        """Ensure the linear provider caches extracted children between queries."""
+
         provider = LinearProvider(_linear_fixture(), {})
 
         with patch.object(provider, "update", wraps=provider.update) as update_spy:
@@ -203,6 +244,8 @@ class TestSyntheticProviders(unittest.TestCase):
         self.assertEqual(update_spy.call_count, 1)
 
     def test_tree_provider_follows_selected_traversal_strategy(self):
+        """Ensure the tree provider follows the configured traversal strategy."""
+
         original_strategy = g_config.tree_traversal_strategy
         original_limit = g_config.synthetic_max_children
         g_config.synthetic_max_children = 8
@@ -233,6 +276,8 @@ class TestSyntheticProviders(unittest.TestCase):
             g_config.synthetic_max_children = original_limit
 
     def test_graph_provider_respects_synthetic_child_limit(self):
+        """Ensure the graph provider respects the configured child limit."""
+
         original_limit = g_config.synthetic_max_children
         g_config.synthetic_max_children = 2
         try:
@@ -246,6 +291,8 @@ class TestSyntheticProviders(unittest.TestCase):
             g_config.synthetic_max_children = original_limit
 
     def test_graph_provider_caches_container_resolution_between_queries(self):
+        """Ensure the graph provider caches extracted children between queries."""
+
         provider = GraphProvider(_graph_fixture(), {})
 
         with patch.object(provider, "update", wraps=provider.update) as update_spy:
@@ -256,6 +303,8 @@ class TestSyntheticProviders(unittest.TestCase):
         self.assertEqual(update_spy.call_count, 1)
 
     def test_tree_provider_respects_tree_depth_limit(self):
+        """Ensure the tree provider respects the configured depth limit."""
+
         original_depth_limit = g_config.tree_max_depth
         original_child_limit = g_config.synthetic_max_children
         g_config.tree_max_depth = 2
@@ -273,6 +322,8 @@ class TestSyntheticProviders(unittest.TestCase):
         self.assertEqual(values, ["1", "2", "3"])
 
     def test_parse_synthetic_child_index_accepts_only_ascii_non_negative_indices(self):
+        """Ensure synthetic child indices accept only supported ASCII forms."""
+
         self.assertEqual(parse_synthetic_child_index("[12]"), 12)
         self.assertEqual(parse_synthetic_child_index("7"), 7)
         self.assertEqual(parse_synthetic_child_index("[-1]"), -1)

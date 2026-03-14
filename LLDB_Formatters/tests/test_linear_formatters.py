@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for linear container summaries and vector-specific formatting.
+
+This module verifies that list and vector summaries report sizes, capacities,
+sampled values, and extraction diagnostics consistently across supported ABI
+storage layouts.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import Mock
 
@@ -11,16 +24,26 @@ from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
 class MockVectorSBValue(MockSBValue):
+    """Provide address-based element lookup for mock vector storage tests."""
+
     def __init__(self, children, address_map):
+        """Initialize the mock vector with children and synthetic storage."""
+
         super().__init__(children=children, type_name="std::vector<int>")
         self._address_map = address_map
 
     def CreateValueFromAddress(self, name, address, elem_type):
+        """Return the mock element stored at one synthetic vector address."""
+
         return self._address_map.get(address)
 
 
 class TestLinearFormatters(unittest.TestCase):
+    """Verify summary providers for linear containers and vectors."""
+
     def test_linear_summary_appends_diagnostics_when_enabled(self):
+        """Ensure list summaries include diagnostics when the feature is enabled."""
+
         original_diagnostics_enabled = g_config.diagnostics_enabled
         g_config.diagnostics_enabled = True
         try:
@@ -43,6 +66,8 @@ class TestLinearFormatters(unittest.TestCase):
             g_config.diagnostics_enabled = original_diagnostics_enabled
 
     def test_vector_summary_uses_global_summary_limit(self):
+        """Ensure vector summaries honor the configured preview limit."""
+
         original_summary_max_items = g_config.summary_max_items
         g_config.summary_max_items = 2
         try:
@@ -78,6 +103,8 @@ class TestLinearFormatters(unittest.TestCase):
             g_config.summary_max_items = original_summary_max_items
 
     def test_vector_summary_supports_libstdcxx_storage_layout(self):
+        """Ensure vector summaries support libstdc++ storage field names."""
+
         original_summary_max_items = g_config.summary_max_items
         g_config.summary_max_items = 4
         try:

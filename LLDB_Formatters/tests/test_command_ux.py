@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for command-line UX around Pretty LLDB debugger commands.
+
+This module verifies usage strings, shared error handling, traversal and mode
+validation, quoted variable support, and registry and configuration behavior
+exposed through debugger-facing commands.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 from unittest.mock import Mock, patch
 
@@ -16,20 +29,30 @@ from LLDB_Formatters.web_visualizer import (
 
 
 class MockResult:
+    """Collect command output messages and errors for debugger command tests."""
+
     def __init__(self):
+        """Initialize an empty command result collector."""
+
         self.messages = []
         self.error = None
 
     def AppendMessage(self, message):
+        """Record one emitted command message."""
+
         self.messages.append(message)
 
     def SetError(self, error):
+        """Record the terminal error reported by the command."""
+
         self.error = error
 
 
 def _make_debugger(
     frame_valid=True, values=None, target_valid=True, process_valid=True, thread_valid=True
 ):
+    """Build a debugger mock with configurable execution-context validity."""
+
     if values is None:
         values = {}
 
@@ -55,6 +78,8 @@ def _make_debugger(
 
 
 def _make_right_skewed_tree(depth):
+    """Build a right-skewed mock tree used by deep traversal tests."""
+
     current = None
     for value in range(depth, 0, -1):
         current = MockSBValue(
@@ -65,7 +90,11 @@ def _make_right_skewed_tree(depth):
 
 
 class TestCommandUX(unittest.TestCase):
+    """Verify debugger command usage, validation, and shared UX behavior."""
+
     def test_formatter_registry_load_order_shows_synthetics_before_summaries(self):
+        """Ensure formatter registration loads synthetics before summaries."""
+
         ordered_items = formatter_package._iter_formatter_registry_in_load_order()
 
         self.assertTrue(any(item["type"] == "synthetic" for item in ordered_items))
@@ -79,6 +108,8 @@ class TestCommandUX(unittest.TestCase):
                 self.assertFalse(seen_summary)
 
     def test_formatter_registry_ignores_duplicate_entries(self):
+        """Ensure duplicate registry entries are ignored after first registration."""
+
         original_size = len(registry_module.FORMATTER_REGISTRY)
         entry = {
             "type": "summary",
@@ -94,6 +125,8 @@ class TestCommandUX(unittest.TestCase):
             del registry_module.FORMATTER_REGISTRY[original_size:]
 
     def test_formatter_explain_usage_is_specific(self):
+        """Ensure formatter_explain reports a precise usage string."""
+
         result = MockResult()
 
         formatter_explain_command(_make_debugger(), "", result, {})
@@ -101,6 +134,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: formatter_explain <variable>")
 
     def test_export_graph_usage_is_specific(self):
+        """Ensure export_graph reports a precise usage string."""
+
         result = MockResult()
 
         export_graph_command(_make_debugger(), "", result, {})
@@ -108,6 +143,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: export_graph <variable> [file.dot] [directed|undirected]")
 
     def test_webgraph_usage_is_specific(self):
+        """Ensure webgraph reports a precise usage string."""
+
         result = MockResult()
 
         export_graph_web_command(_make_debugger(), "", result, {})
@@ -115,6 +152,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: webgraph <variable> [directed|undirected]")
 
     def test_webtree_usage_is_specific(self):
+        """Ensure webtree reports a precise usage string."""
+
         result = MockResult()
 
         export_tree_web_command(_make_debugger(), "", result, {})
@@ -122,6 +161,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: webtree <variable> [preorder|inorder|postorder]")
 
     def test_pptree_usage_is_specific(self):
+        """Ensure pptree reports a precise usage string."""
+
         result = MockResult()
 
         pptree_command(_make_debugger(), "", result, {})
@@ -129,6 +170,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: pptree <variable> [preorder|inorder|postorder]")
 
     def test_graph_commands_validate_mode_argument(self):
+        """Ensure graph commands reject unsupported rendering modes."""
+
         graph_value = MockSBValue(
             children={
                 "nodes": MockSBValueContainer([]),
@@ -150,6 +193,8 @@ class TestCommandUX(unittest.TestCase):
                 self.assertIn("Invalid graph mode 'sideways'.", result.error)
 
     def test_webtree_validates_traversal_argument(self):
+        """Ensure webtree rejects unsupported traversal names."""
+
         tree_value = MockSBValue(
             children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
             name="my_tree",
@@ -163,6 +208,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertIn("Invalid tree traversal 'sideways'.", result.error)
 
     def test_pptree_accepts_optional_traversal_argument(self):
+        """Ensure pptree forwards a valid optional traversal argument."""
+
         tree_value = MockSBValue(
             children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
             name="my_tree",
@@ -178,6 +225,8 @@ class TestCommandUX(unittest.TestCase):
         render_mock.assert_called_once_with(tree_value, result, "inorder")
 
     def test_pptree_validates_optional_traversal_argument(self):
+        """Ensure pptree rejects unsupported optional traversal names."""
+
         tree_value = MockSBValue(
             children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
             name="my_tree",
@@ -191,6 +240,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertIn("Invalid tree traversal 'sideways'.", result.error)
 
     def test_pptree_preorder_handles_very_deep_trees_without_recursion_errors(self):
+        """Ensure preorder pretty-printing handles very deep trees iteratively."""
+
         depth = 1100
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = depth + 2
@@ -213,6 +264,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertIn("1100", result.messages[-1])
 
     def test_pptree_preorder_respects_no_color(self):
+        """Ensure preorder pretty-printing omits ANSI codes when NO_COLOR is set."""
+
         leaf = MockSBValue(
             1,
             {
@@ -247,6 +300,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertNotIn("\x1b[", rendered)
 
     def test_formatter_config_usage_is_normalized(self):
+        """Ensure formatter_config reports a normalized usage string."""
+
         result = MockResult()
 
         formatter_config_command(None, "summary_max_items 10 extra", result, {})
@@ -254,6 +309,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(result.error, "Usage: formatter_config [<setting_name> [<value>]]")
 
     def test_formatter_config_can_inspect_single_setting(self):
+        """Ensure formatter_config can inspect one setting with metadata."""
+
         result = MockResult()
 
         formatter_config_command(None, "summary_max_items", result, {})
@@ -264,6 +321,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertIn("Usage: formatter_config summary_max_items <integer>", rendered)
 
     def test_formatter_config_can_reset_defaults(self):
+        """Ensure formatter_config can reset settings back to defaults."""
+
         set_result = MockResult()
         formatter_config_command(None, "summary_max_items 12", set_result, {})
 
@@ -278,6 +337,8 @@ class TestCommandUX(unittest.TestCase):
         self.assertIn("summary_max_items = 30", "\n".join(inspect_result.messages))
 
     def test_invalid_execution_context_is_shared_across_commands(self):
+        """Ensure commands share the same invalid-context error message."""
+
         debugger = _make_debugger(target_valid=False)
         commands = [
             (formatter_explain_command, "formatter_explain my_tree"),
@@ -295,6 +356,8 @@ class TestCommandUX(unittest.TestCase):
                 self.assertEqual(result.error, "Cannot execute command: no selected frame.")
 
     def test_missing_variable_message_is_shared_across_commands(self):
+        """Ensure commands share the same missing-variable error message."""
+
         debugger = _make_debugger(values={})
         commands = [
             (formatter_explain_command, "missing"),
@@ -312,6 +375,8 @@ class TestCommandUX(unittest.TestCase):
                 self.assertEqual(result.error, "Could not find variable 'missing'.")
 
     def test_commands_support_quoted_variable_names(self):
+        """Ensure commands can resolve variables referenced with quoted names."""
+
         tree_value = MockSBValue(
             children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
             name="quoted tree",

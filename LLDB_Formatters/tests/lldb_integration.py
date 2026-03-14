@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Shared helpers for LLDB integration tests and compiled fixture execution.
+
+This module locates toolchains, builds C++ smoke fixtures, runs LLDB batch
+sessions in an isolated environment, and exposes small helpers for ABI
+classification and output normalization.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import os
 import shutil
 import subprocess
@@ -14,6 +27,8 @@ RUNTIME_ROOT = REPO_ROOT / ".tmp" / "lldb_integration"
 
 @dataclass(frozen=True)
 class CompilerVariant:
+    """Describe one compiler invocation variant used for ABI integration tests."""
+
     name: str
     compiler: str
     extra_flags: tuple[str, ...] = ()
@@ -21,6 +36,8 @@ class CompilerVariant:
 
 
 def _tool_path(candidates):
+    """Return the first executable path found among the candidate tool names."""
+
     for candidate in candidates:
         resolved = shutil.which(candidate)
         if resolved:
@@ -29,10 +46,14 @@ def _tool_path(candidates):
 
 
 def find_compiler():
+    """Locate the default C++ compiler used for integration fixtures."""
+
     return _tool_path(["clang++", "c++"])
 
 
 def find_compilers():
+    """Locate distinct C++ compilers available for ABI probing."""
+
     resolved = []
     seen = set()
     for candidate in ["clang++", "g++", "c++"]:
@@ -45,10 +66,14 @@ def find_compilers():
 
 
 def find_lldb():
+    """Locate the LLDB executable used by integration tests."""
+
     return _tool_path(["lldb"])
 
 
 def integration_environment():
+    """Build an isolated runtime environment for LLDB integration commands."""
+
     RUNTIME_ROOT.mkdir(parents=True, exist_ok=True)
     tmpdir = RUNTIME_ROOT / "tmp"
     home = RUNTIME_ROOT / "home"
@@ -66,6 +91,8 @@ def integration_environment():
 
 
 def _compiler_version_text(compiler):
+    """Return the compiler version banner used to distinguish toolchains."""
+
     result = subprocess.run(
         [compiler, "--version"],
         env=integration_environment(),
@@ -76,6 +103,8 @@ def _compiler_version_text(compiler):
 
 
 def _compiler_kind(compiler):
+    """Classify a compiler as clang, gcc, or unknown from its version text."""
+
     version_text = _compiler_version_text(compiler).lower()
     if "clang" in version_text:
         return "clang"
@@ -85,6 +114,8 @@ def _compiler_kind(compiler):
 
 
 def _compiler_accepts_flags(compiler, extra_flags):
+    """Check whether one compiler accepts a specific extra flag set."""
+
     RUNTIME_ROOT.mkdir(parents=True, exist_ok=True)
     build_dir = Path(tempfile.mkdtemp(prefix="probe-", dir=RUNTIME_ROOT))
     source_path = build_dir / "probe.cpp"
@@ -113,6 +144,8 @@ def _compiler_accepts_flags(compiler, extra_flags):
 
 
 def available_compiler_variants():
+    """Return compiler variants that can be used to probe vector ABI layouts."""
+
     variants = []
     seen = set()
 
@@ -159,6 +192,8 @@ def available_compiler_variants():
 
 
 def build_fixture(fixture_name, compiler_variant=None):
+    """Compile one C++ fixture binary for LLDB integration testing."""
+
     compiler = compiler_variant.compiler if compiler_variant else find_compiler()
     if not compiler:
         raise unittest.SkipTest("C++ compiler not available for LLDB integration tests.")
@@ -196,6 +231,8 @@ def build_fixture(fixture_name, compiler_variant=None):
 
 
 def run_lldb_batch(binary_path, commands):
+    """Run LLDB in batch mode against one binary with the provided commands."""
+
     lldb_path = find_lldb()
     if not lldb_path:
         raise unittest.SkipTest("LLDB not available for integration tests.")
@@ -229,6 +266,8 @@ def run_lldb_batch(binary_path, commands):
 
 
 def classify_vector_abi_from_output(text):
+    """Infer the std::vector ABI family from raw LLDB output."""
+
     if "__begin_" in text or "__end_cap_" in text or "std::__1::vector" in text:
         return "libcxx"
     if "_M_impl" in text or "_M_start" in text or "_M_finish" in text:
@@ -237,6 +276,8 @@ def classify_vector_abi_from_output(text):
 
 
 def strip_ansi(text):
+    """Remove ANSI escape sequences from LLDB output for stable assertions."""
+
     result = []
     index = 0
     while index < len(text):

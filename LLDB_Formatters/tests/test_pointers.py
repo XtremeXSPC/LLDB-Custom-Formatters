@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for pointer-like resolution across raw and wrapped pointer layouts.
+
+This module verifies pointer extraction for raw pointers, smart pointers, and
+nested pointer storage, together with structure extraction paths that depend on
+pointer-like child resolution.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 
 from LLDB_Formatters.extraction import extract_linear_structure, extract_tree_structure
@@ -7,12 +20,16 @@ from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
 def make_raw_pointer(pointee, name="ptr"):
+    """Build a mock raw pointer that optionally targets one mock value."""
+
     if pointee is None:
         return MockSBValue(value=0, is_pointer=True, name=name)
     return MockSBValue(value=id(pointee), is_pointer=True, name=name, pointee=pointee)
 
 
 def make_libstdcxx_shared_ptr(pointee, name="shared_ptr"):
+    """Build a mock libstdc++ shared_ptr exposing its raw pointer field."""
+
     return MockSBValue(
         children={"_M_ptr": make_raw_pointer(pointee, name="_M_ptr")},
         name=name,
@@ -21,6 +38,8 @@ def make_libstdcxx_shared_ptr(pointee, name="shared_ptr"):
 
 
 def make_libcxx_unique_ptr(pointee, name="unique_ptr"):
+    """Build a mock libc++ unique_ptr exposing nested pointer storage."""
+
     return MockSBValue(
         children={
             "__ptr_": MockSBValue(
@@ -34,6 +53,8 @@ def make_libcxx_unique_ptr(pointee, name="unique_ptr"):
 
 
 def make_libstdcxx_unique_ptr(pointee, name="unique_ptr"):
+    """Build a mock libstdc++ unique_ptr exposing tuple-based pointer storage."""
+
     raw_ptr = make_raw_pointer(pointee, name="_M_head_impl")
     head_base = MockSBValue(
         children={"_M_head_impl": raw_ptr},
@@ -58,7 +79,11 @@ def make_libstdcxx_unique_ptr(pointee, name="unique_ptr"):
 
 
 class TestPointerResolution(unittest.TestCase):
+    """Verify raw and wrapped pointer resolution across supported layouts."""
+
     def test_resolve_raw_pointer(self):
+        """Ensure raw pointers resolve directly to the pointed mock value."""
+
         node = MockSBValue(42, {"value": MockSBValue(42)}, name="node")
         ptr = make_raw_pointer(node)
 
@@ -69,6 +94,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertIs(resolution.pointee, node)
 
     def test_resolve_libstdcxx_shared_ptr_storage(self):
+        """Ensure libstdc++ shared_ptr storage resolves through _M_ptr."""
+
         node = MockSBValue(42, {"value": MockSBValue(42)}, name="node")
         shared_ptr = make_libstdcxx_shared_ptr(node)
 
@@ -80,6 +107,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertIs(_safe_get_node_from_pointer(shared_ptr), node)
 
     def test_resolve_libcxx_unique_ptr_nested_storage(self):
+        """Ensure libc++ unique_ptr storage resolves through nested __value_ fields."""
+
         node = MockSBValue(99, {"value": MockSBValue(99)}, name="node")
         unique_ptr = make_libcxx_unique_ptr(node)
 
@@ -91,6 +120,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertIs(_safe_get_node_from_pointer(unique_ptr), node)
 
     def test_resolve_libstdcxx_unique_ptr_tuple_storage(self):
+        """Ensure libstdc++ unique_ptr storage resolves through tuple internals."""
+
         node = MockSBValue(77, {"value": MockSBValue(77)}, name="node")
         unique_ptr = make_libstdcxx_unique_ptr(node)
 
@@ -105,6 +136,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertIs(_safe_get_node_from_pointer(unique_ptr), node)
 
     def test_extract_linear_structure_with_unique_ptr_head_and_next(self):
+        """Ensure linear extraction follows libc++ unique_ptr head and next links."""
+
         node3 = MockSBValue(
             30,
             {
@@ -133,6 +166,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertFalse(extraction.is_empty)
 
     def test_extract_tree_structure_with_unique_ptr_root_and_children(self):
+        """Ensure tree extraction follows libc++ unique_ptr root and child links."""
+
         left = MockSBValue(
             1,
             {
@@ -172,6 +207,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertEqual(extraction.child_mode, "binary")
 
     def test_extract_linear_structure_with_libstdcxx_unique_ptr_head_and_next(self):
+        """Ensure linear extraction follows libstdc++ unique_ptr head and next links."""
+
         node3 = MockSBValue(
             30,
             {
@@ -203,6 +240,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertFalse(extraction.is_empty)
 
     def test_extract_tree_structure_with_libstdcxx_unique_ptr_root_and_children(self):
+        """Ensure tree extraction follows libstdc++ unique_ptr root and child links."""
+
         left = MockSBValue(
             1,
             {
@@ -242,6 +281,8 @@ class TestPointerResolution(unittest.TestCase):
         self.assertEqual(extraction.child_mode, "binary")
 
     def test_vector_capacity_can_read_nested_pointer_storage(self):
+        """Ensure nested pointer storage can still expose the raw file address."""
+
         pointee = MockSBValue(7, name="buffer")
         end_cap = MockSBValue(
             children={"__value_": make_raw_pointer(pointee, name="__value_")},

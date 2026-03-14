@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for schema adapter resolution across supported data structures.
+
+This module verifies that alternate container and node field names are resolved
+correctly for list, tree, and graph structures, and that unmatched schemas do
+not bind to arbitrary adapters.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 
 from LLDB_Formatters.extraction import (
@@ -18,6 +31,8 @@ from LLDB_Formatters.tree import tree_summary_provider
 
 
 def strip_ansi(text):
+    """Remove ANSI color sequences so assertions can compare plain text."""
+
     return (
         text.replace("\x1b[33m", "")
         .replace("\x1b[32m", "")
@@ -28,7 +43,11 @@ def strip_ansi(text):
 
 
 class TestSchemaAdapters(unittest.TestCase):
+    """Verify schema adapters across alternate container and node layouts."""
+
     def test_linear_summary_supports_alternate_container_and_node_fields(self):
+        """Ensure linear extraction resolves alternate container and node fields."""
+
         node3 = MockSBValue(
             30,
             {"payload": MockSBValue(30), "link": None, "previous": None},
@@ -59,6 +78,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertIn("[20 <-> 30]", summary)
 
     def test_tree_summary_supports_alternate_binary_fields(self):
+        """Ensure tree summaries support alternate binary child and value fields."""
+
         left = MockSBValue(
             1,
             {"payload": MockSBValue(1), "lhs": None, "rhs": None},
@@ -91,6 +112,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertEqual(postorder, ["1", "3", "2"])
 
     def test_tree_strategies_support_alternate_nary_fields(self):
+        """Ensure tree strategies traverse alternate n-ary child fields correctly."""
+
         child1 = MockSBValue(1, {"payload": MockSBValue(1)}, type_name="AltNaryNode<int>")
         child2 = MockSBValue(2, {"payload": MockSBValue(2)}, type_name="AltNaryNode<int>")
         root = MockSBValue(
@@ -111,6 +134,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertEqual(postorder, ["1", "2", "0"])
 
     def test_graph_provider_supports_alternate_container_fields(self):
+        """Ensure graph extraction resolves alternate container-level field names."""
+
         node_c = MockSBValue(
             30,
             {"payload": MockSBValue(30), "connections": MockSBValueContainer([])},
@@ -149,6 +174,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertEqual(extraction.neighbors_field, "connections")
 
     def test_graph_node_summary_supports_alternate_node_fields(self):
+        """Ensure graph node summaries support alternate node field names."""
+
         node_c = MockSBValue(
             30,
             {"payload": MockSBValue(30), "connections": MockSBValueContainer([])},
@@ -173,6 +200,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertEqual(summary, "10 -> [20, 30]")
 
     def test_tree_extraction_preserves_resolved_root_pointer(self):
+        """Ensure tree extraction keeps the resolved root pointer and address."""
+
         root = MockSBValue(
             2,
             {"left": None, "right": None, "value": MockSBValue(2)},
@@ -189,6 +218,8 @@ class TestSchemaAdapters(unittest.TestCase):
         self.assertEqual(extraction.root_address, root.GetAddress().GetFileAddress())
 
     def test_unmatched_tree_container_schema_does_not_select_arbitrary_adapter(self):
+        """Ensure unknown tree layouts do not select an arbitrary schema adapter."""
+
         tree_value = MockSBValue(
             children={"mystery_root": MockSBValue(1)},
             type_name="MysteryTree<int>",

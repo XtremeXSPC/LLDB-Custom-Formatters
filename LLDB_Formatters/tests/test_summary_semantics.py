@@ -1,3 +1,16 @@
+# ============================================================================ #
+"""
+Unit tests for summary semantics around unsupported and partial structures.
+
+This module verifies how list, tree, and graph summaries report unsupported
+layouts, incomplete rendering, and depth-limited traversal in user-facing
+formatter output.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
 import unittest
 
 from LLDB_Formatters.config import g_config
@@ -8,10 +21,14 @@ from LLDB_Formatters.tree import tree_summary_provider
 
 
 def _invalid_value(name):
+    """Build an invalid mock value used to simulate broken child resolution."""
+
     return MockSBValue(name=name, valid=False)
 
 
 def _make_right_skewed_tree(depth):
+    """Build a right-skewed mock tree used by depth-limit summary tests."""
+
     current = None
     for value in range(depth, 0, -1):
         current = MockSBValue(
@@ -22,7 +39,11 @@ def _make_right_skewed_tree(depth):
 
 
 class TestSummarySemantics(unittest.TestCase):
+    """Verify summary semantics for unsupported and partial renderings."""
+
     def test_linear_summary_reports_unsupported_layout(self):
+        """Ensure linear summaries report unsupported layouts explicitly."""
+
         list_value = MockSBValue(
             children={"size": MockSBValue(0)},
             name="broken_list",
@@ -34,6 +55,8 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertEqual(summary, "Linear structure [unsupported layout]")
 
     def test_linear_summary_marks_partial_rendering_as_incomplete(self):
+        """Ensure linear summaries mark partial rendering as incomplete."""
+
         node = MockSBValue(
             children={"value": MockSBValue(10), "next": _invalid_value("next")},
             name="node1",
@@ -53,6 +76,8 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertTrue(summary.endswith("[incomplete]"))
 
     def test_tree_summary_reports_unsupported_layout(self):
+        """Ensure tree summaries report unsupported layouts explicitly."""
+
         tree_value = MockSBValue(
             children={"size": MockSBValue(0)},
             name="broken_tree",
@@ -64,6 +89,8 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertEqual(summary, "Tree [unsupported layout]")
 
     def test_graph_summary_reports_unsupported_layout(self):
+        """Ensure graph summaries report unsupported layouts explicitly."""
+
         graph_value = MockSBValue(
             children={"num_nodes": MockSBValue(0)},
             name="broken_graph",
@@ -75,6 +102,8 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertEqual(summary, "Graph [unsupported layout]")
 
     def test_graph_summary_marks_partial_rendering_as_incomplete(self):
+        """Ensure graph summaries mark partial rendering as incomplete."""
+
         node = MockSBValue(
             children={
                 "value": MockSBValue(10),
@@ -98,6 +127,8 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertEqual(summary, "Graph | V = 1 | E = 0 [incomplete]")
 
     def test_tree_summary_marks_depth_limited_rendering_as_incomplete(self):
+        """Ensure tree summaries mark depth-limited rendering as incomplete."""
+
         original_depth_limit = g_config.tree_max_depth
         g_config.tree_max_depth = 2
         try:
