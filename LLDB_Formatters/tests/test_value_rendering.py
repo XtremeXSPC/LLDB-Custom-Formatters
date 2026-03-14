@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from LLDB_Formatters.helpers import get_value_summary
 from LLDB_Formatters.linear import linear_container_summary_provider
@@ -78,6 +79,58 @@ class TestValueRendering(unittest.TestCase):
 
         self.assertIn("size = 1", summary)
         self.assertIn("[(2, 20)]", summary)
+
+    def test_float_values_are_rendered_with_more_compact_precision(self):
+        value = MockSBValue(None, type_name="double")
+        value.GetSummary = lambda: None
+        value.GetValue = lambda: "3.1400000000000001"
+
+        self.assertEqual(get_value_summary(value), "3.14")
+
+    def test_linear_summary_renders_double_payloads_compactly(self):
+        tail_value = MockSBValue(None, type_name="double")
+        tail_value.GetSummary = lambda: None
+        tail_value.GetValue = lambda: "0.30000000000000004"
+
+        head_value = MockSBValue(None, type_name="double")
+        head_value.GetSummary = lambda: None
+        head_value.GetValue = lambda: "3.1400000000000001"
+
+        node2 = MockSBValue(
+            0,
+            {"value": tail_value, "next": None},
+            type_name="MyListNode<double>",
+        )
+        node1 = MockSBValue(
+            0,
+            {"value": head_value, "next": node2},
+            type_name="MyListNode<double>",
+        )
+        list_value = MockSBValue(
+            children={"head": node1, "size": MockSBValue(2)},
+            type_name="MyList<double>",
+        )
+
+        summary = strip_ansi(linear_container_summary_provider(list_value, {}))
+
+        self.assertIn("[3.14 -> 0.3]", summary)
+
+    def test_invalid_and_unavailable_markers_respect_no_color(self):
+        invalid_value = MockSBValue(valid=False)
+        unavailable_value = MockSBValue(None, type_name="MyType")
+        unavailable_value.GetSummary = lambda: None
+        unavailable_value.GetValue = lambda: None
+
+        with patch.dict(
+            "os.environ",
+            {"TERM_PROGRAM": "vscode", "NO_COLOR": "1"},
+            clear=False,
+        ):
+            invalid_summary = get_value_summary(invalid_value)
+            unavailable_summary = get_value_summary(unavailable_value)
+
+        self.assertEqual(invalid_summary, "[invalid]")
+        self.assertEqual(unavailable_summary, "[unavailable]")
 
 
 if __name__ == "__main__":

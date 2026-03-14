@@ -13,7 +13,6 @@ from LLDB_Formatters.strategies import LinearTraversalStrategy
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
-# ----- Test Cases for LinearTraversalStrategy ----- #
 class TestLinearStrategy(unittest.TestCase):
     """A test suite for the LinearTraversalStrategy."""
 

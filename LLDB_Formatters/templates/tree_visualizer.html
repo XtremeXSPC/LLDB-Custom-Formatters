@@ -157,6 +157,8 @@
         id: node.id,
         label: String(node.label),
         title: node.title,
+        x: Number.isFinite(node.x) ? node.x : undefined,
+        y: Number.isFinite(node.y) ? node.y : undefined,
         originalData: node,
       }));
 
@@ -171,15 +173,7 @@
       // ----- Layout configurations ----- //
       const layoutConfigs = {
         hierarchical: {
-          layout: {
-            hierarchical: {
-              enabled: true,
-              sortMethod: 'directed',
-              direction: 'UD',
-              nodeSpacing: 120,
-              levelSeparation: 100,
-            },
-          },
+          layout: { randomSeed: 2 },
           physics: { enabled: false },
         },
         radial: {

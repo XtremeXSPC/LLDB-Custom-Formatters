@@ -3,11 +3,11 @@ from unittest.mock import Mock, patch
 
 import LLDB_Formatters as formatter_package
 from LLDB_Formatters import registry as registry_module
-from LLDB_Formatters.config import formatter_config_command
+from LLDB_Formatters.config import formatter_config_command, g_config
 from LLDB_Formatters.diagnostics import formatter_explain_command
 from LLDB_Formatters.graph import export_graph_command
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import export_tree_command, pptree_preorder_command
+from LLDB_Formatters.tree import export_tree_command, pptree_command, pptree_preorder_command
 from LLDB_Formatters.web_visualizer import (
     export_graph_web_command,
     export_list_web_command,
@@ -52,6 +52,16 @@ def _make_debugger(
     debugger = Mock()
     debugger.GetSelectedTarget.return_value = target
     return debugger
+
+
+def _make_right_skewed_tree(depth):
+    current = None
+    for value in range(depth, 0, -1):
+        current = MockSBValue(
+            value,
+            {"left": None, "right": current, "value": MockSBValue(value)},
+        )
+    return current
 
 
 class TestCommandUX(unittest.TestCase):
@@ -111,6 +121,13 @@ class TestCommandUX(unittest.TestCase):
 
         self.assertEqual(result.error, "Usage: webtree <variable> [preorder|inorder|postorder]")
 
+    def test_pptree_usage_is_specific(self):
+        result = MockResult()
+
+        pptree_command(_make_debugger(), "", result, {})
+
+        self.assertEqual(result.error, "Usage: pptree <variable> [preorder|inorder|postorder]")
+
     def test_graph_commands_validate_mode_argument(self):
         graph_value = MockSBValue(
             children={
@@ -144,6 +161,90 @@ class TestCommandUX(unittest.TestCase):
         export_tree_web_command(debugger, "my_tree sideways", result, {})
 
         self.assertIn("Invalid tree traversal 'sideways'.", result.error)
+
+    def test_pptree_accepts_optional_traversal_argument(self):
+        tree_value = MockSBValue(
+            children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
+            name="my_tree",
+            type_name="MyBinaryTree<int>",
+        )
+        debugger = _make_debugger(values={"my_tree": tree_value})
+        result = MockResult()
+
+        with patch("LLDB_Formatters.tree._render_pptree") as render_mock:
+            pptree_command(debugger, "my_tree inorder", result, {})
+
+        self.assertIsNone(result.error)
+        render_mock.assert_called_once_with(tree_value, result, "inorder")
+
+    def test_pptree_validates_optional_traversal_argument(self):
+        tree_value = MockSBValue(
+            children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
+            name="my_tree",
+            type_name="MyBinaryTree<int>",
+        )
+        debugger = _make_debugger(values={"my_tree": tree_value})
+        result = MockResult()
+
+        pptree_command(debugger, "my_tree sideways", result, {})
+
+        self.assertIn("Invalid tree traversal 'sideways'.", result.error)
+
+    def test_pptree_preorder_handles_very_deep_trees_without_recursion_errors(self):
+        depth = 1100
+        original_depth_limit = g_config.tree_max_depth
+        g_config.tree_max_depth = depth + 2
+        try:
+            tree_value = MockSBValue(
+                children={"root": _make_right_skewed_tree(depth), "size": MockSBValue(depth)},
+                name="deep_tree",
+                type_name="MyBinaryTree<int>",
+            )
+            debugger = _make_debugger(values={"deep_tree": tree_value})
+            result = MockResult()
+
+            pptree_preorder_command(debugger, "deep_tree", result, {})
+        finally:
+            g_config.tree_max_depth = original_depth_limit
+
+        self.assertIsNone(result.error)
+        self.assertTrue(result.messages)
+        self.assertIn("MyBinaryTree<int>", result.messages[0])
+        self.assertIn("1100", result.messages[-1])
+
+    def test_pptree_preorder_respects_no_color(self):
+        leaf = MockSBValue(
+            1,
+            {
+                "left": MockSBValue(0, is_pointer=True),
+                "right": MockSBValue(0, is_pointer=True),
+                "value": MockSBValue(1),
+            },
+        )
+        tree_value = MockSBValue(
+            children={
+                "root": MockSBValue(
+                    2,
+                    {"left": leaf, "right": MockSBValue(0, is_pointer=True), "value": MockSBValue(2)},
+                ),
+                "size": MockSBValue(2),
+            },
+            name="my_tree",
+            type_name="MyBinaryTree<int>",
+        )
+        debugger = _make_debugger(values={"my_tree": tree_value})
+        result = MockResult()
+
+        with patch.dict(
+            "os.environ",
+            {"TERM_PROGRAM": "vscode", "NO_COLOR": "1"},
+            clear=False,
+        ):
+            pptree_preorder_command(debugger, "my_tree", result, {})
+
+        rendered = "\n".join(result.messages)
+        self.assertIsNone(result.error)
+        self.assertNotIn("\x1b[", rendered)
 
     def test_formatter_config_usage_is_normalized(self):
         result = MockResult()
@@ -180,6 +281,7 @@ class TestCommandUX(unittest.TestCase):
         debugger = _make_debugger(target_valid=False)
         commands = [
             (formatter_explain_command, "formatter_explain my_tree"),
+            (pptree_command, "my_tree"),
             (pptree_preorder_command, "my_tree"),
             (export_tree_command, "my_tree tree.dot"),
             (export_graph_command, "my_graph graph.dot"),
@@ -196,6 +298,7 @@ class TestCommandUX(unittest.TestCase):
         debugger = _make_debugger(values={})
         commands = [
             (formatter_explain_command, "missing"),
+            (pptree_command, "missing"),
             (pptree_preorder_command, "missing"),
             (export_tree_command, "missing out.dot"),
             (export_graph_command, "missing out.dot"),

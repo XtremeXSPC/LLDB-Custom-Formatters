@@ -417,6 +417,25 @@ def _select_type_adapter(value_or_type, adapters):
     return best
 
 
+def _select_node_adapter(value_or_type, adapters):
+    """
+    Resolve a node adapter using type metadata first, then concrete children.
+
+    Some LLDB/toolchain combinations expose node children reliably on concrete
+    `SBValue` instances while providing incomplete `SBType` field metadata. The
+    fallback preserves the fast type-based path for healthy runtimes without
+    abandoning otherwise readable node layouts.
+    """
+
+    match = _select_type_adapter(value_or_type, adapters)
+    if match is not None:
+        return match
+
+    if hasattr(value_or_type, "GetChildMemberWithName"):
+        return _select_value_adapter(value_or_type, adapters)
+    return None
+
+
 def _empty_adapter_match():
     """Return the neutral adapter-match payload used when no schema matches."""
 
@@ -465,7 +484,7 @@ def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerS
 def resolve_linear_node_schema(value_or_type, diagnostics=None) -> LinearNodeSchema:
     """Resolve the node schema for a supported linear structure layout."""
 
-    match = _select_type_adapter(value_or_type, LINEAR_NODE_ADAPTERS) or _empty_adapter_match()
+    match = _select_node_adapter(value_or_type, LINEAR_NODE_ADAPTERS) or _empty_adapter_match()
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -504,7 +523,7 @@ def resolve_tree_container_schema(value, diagnostics=None) -> TreeContainerSchem
 def resolve_tree_node_schema(value_or_type, diagnostics=None) -> TreeNodeSchema:
     """Resolve the node schema for a supported binary or n-ary tree layout."""
 
-    match = _select_type_adapter(value_or_type, TREE_NODE_ADAPTERS) or _empty_adapter_match()
+    match = _select_node_adapter(value_or_type, TREE_NODE_ADAPTERS) or _empty_adapter_match()
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -555,7 +574,7 @@ def resolve_graph_container_schema(value, diagnostics=None) -> GraphContainerSch
 def resolve_graph_node_schema(value_or_type, diagnostics=None) -> GraphNodeSchema:
     """Resolve the node schema for a supported graph node layout."""
 
-    match = _select_type_adapter(value_or_type, GRAPH_NODE_ADAPTERS) or _empty_adapter_match()
+    match = _select_node_adapter(value_or_type, GRAPH_NODE_ADAPTERS) or _empty_adapter_match()
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,

@@ -79,6 +79,68 @@ def _make_tree():
     )
 
 
+def _make_complex_tree():
+    def _leaf(value, address):
+        return MockSBValue(
+            children={
+                "left": _null_pointer("left"),
+                "right": _null_pointer("right"),
+                "value": MockSBValue(value),
+            },
+            name=f"node_{value}",
+            address=address,
+            type_name="TreeNode<int>",
+        )
+
+    node0 = _leaf(0, 0x1000)
+    node2 = _leaf(2, 0x1200)
+    node5 = _leaf(5, 0x1500)
+    node7 = _leaf(7, 0x1700)
+    node9 = _leaf(9, 0x1900)
+
+    node4 = MockSBValue(
+        children={"left": _null_pointer("left"), "right": node5, "value": MockSBValue(4)},
+        name="node_4",
+        address=0x1400,
+        type_name="TreeNode<int>",
+    )
+    node6 = MockSBValue(
+        children={"left": node4, "right": node7, "value": MockSBValue(6)},
+        name="node_6",
+        address=0x1600,
+        type_name="TreeNode<int>",
+    )
+    node1 = MockSBValue(
+        children={"left": node0, "right": node2, "value": MockSBValue(1)},
+        name="node_1",
+        address=0x1100,
+        type_name="TreeNode<int>",
+    )
+    node3 = MockSBValue(
+        children={"left": node1, "right": node6, "value": MockSBValue(3)},
+        name="node_3",
+        address=0x1300,
+        type_name="TreeNode<int>",
+    )
+    node10 = MockSBValue(
+        children={"left": node9, "right": _null_pointer("right"), "value": MockSBValue(10)},
+        name="node_10",
+        address=0x1A00,
+        type_name="TreeNode<int>",
+    )
+    root = MockSBValue(
+        children={"left": node3, "right": node10, "value": MockSBValue(8)},
+        name="root",
+        address=0x1800,
+        type_name="TreeNode<int>",
+    )
+    return MockSBValue(
+        children={"root": root, "size": MockSBValue(11)},
+        name="complex_tree",
+        type_name="MyBinaryTree<int>",
+    )
+
+
 def _make_graph():
     node_b = MockSBValue(
         20,
@@ -135,6 +197,49 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIsNotNone(html)
         self.assertIn("<th>Traversal</th><td>postorder</td>", html)
         self.assertIn('"label": "1: 1"', html)
+
+    def test_tree_visualization_html_can_annotate_postorder_traversal(self):
+        html = generate_tree_visualization_html(_make_tree(), traversal_name="postorder")
+
+        self.assertIsNotNone(html)
+        self.assertIn('"label": "1: 1"', html)
+        self.assertIn('"label": "2: 3"', html)
+        self.assertIn('"label": "3: 2"', html)
+
+    def test_tree_visualization_html_handles_larger_tree_across_all_orders(self):
+        tree_value = _make_complex_tree()
+
+        preorder_html = generate_tree_visualization_html(tree_value, traversal_name="preorder")
+        inorder_html = generate_tree_visualization_html(tree_value, traversal_name="inorder")
+        postorder_html = generate_tree_visualization_html(tree_value, traversal_name="postorder")
+
+        self.assertIsNotNone(preorder_html)
+        self.assertIsNotNone(inorder_html)
+        self.assertIsNotNone(postorder_html)
+
+        self.assertIn('"label": "1: 8"', preorder_html)
+        self.assertIn('"label": "4: 0"', preorder_html)
+        self.assertIn('"label": "10: 10"', preorder_html)
+        self.assertNotIn("[invalid]", preorder_html)
+
+        self.assertIn('"label": "1: 0"', inorder_html)
+        self.assertIn('"label": "9: 8"', inorder_html)
+        self.assertIn('"label": "11: 10"', inorder_html)
+        self.assertNotIn("[invalid]", inorder_html)
+
+        self.assertIn('"label": "1: 0"', postorder_html)
+        self.assertIn('"label": "4: 5"', postorder_html)
+        self.assertIn('"label": "11: 8"', postorder_html)
+        self.assertNotIn("[invalid]", postorder_html)
+
+    def test_tree_visualization_html_embeds_structural_layout_metadata(self):
+        html = generate_tree_visualization_html(_make_complex_tree(), traversal_name="preorder")
+
+        self.assertIsNotNone(html)
+        self.assertIn('"slot": "left"', html)
+        self.assertIn('"slot": "right"', html)
+        self.assertIn('"x": 0', html)
+        self.assertIn('"y": 0', html)
 
     def test_graph_visualization_html_marks_undirected_mode(self):
         html = generate_graph_visualization_html(_make_graph(), directed=False)

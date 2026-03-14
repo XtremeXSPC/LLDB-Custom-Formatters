@@ -38,9 +38,9 @@ def formatter_help_command(debugger, command, result, internal_dict):
     C_TTL = Colors.GREEN if use_colors else ""
 
     help_message = f"""
-{C_TTL}-----------------------------------------{C_RST}
+{C_TTL}─────────────────────────────────────────{C_RST}
 {C_TTL}  Custom LLDB Formatters - Command List  {C_RST}
-{C_TTL}-----------------------------------------{C_RST}
+{C_TTL}─────────────────────────────────────────{C_RST}
 
 {C_CMD}Configuration:{C_RST}
   formatter_config [{C_ARG}<setting> [value]{C_RST}]
@@ -51,7 +51,10 @@ def formatter_help_command(debugger, command, result, internal_dict):
     - Shows how the formatter recognized the structure and which fields matched.
 
 {C_CMD}Console Tree Printing:{C_RST}
-  pptree [{C_ARG}<variable>{C_RST}] (alias: `pptree_preorder`)
+  pptree [{C_ARG}<variable> [preorder|inorder|postorder]{C_RST}]
+    - Default is pre-order. In-order and post-order print linearized sequences.
+
+  pptree_preorder [{C_ARG}<variable>{C_RST}]
   pptree_inorder [{C_ARG}<variable>{C_RST}]
   pptree_postorder [{C_ARG}<variable>{C_RST}]
 
@@ -153,6 +156,7 @@ def __lldb_init_module(debugger, internal_dict):
         "formatter_config": "LLDB_Formatters.config.formatter_config_command",
         "formatter_explain": "LLDB_Formatters.diagnostics.formatter_explain_command",
         # Console Tree.
+        "pptree": "LLDB_Formatters.tree.pptree_command",
         "pptree_preorder": "LLDB_Formatters.tree.pptree_preorder_command",
         "pptree_inorder": "LLDB_Formatters.tree.pptree_inorder_command",
         "pptree_postorder": "LLDB_Formatters.tree.pptree_postorder_command",
@@ -170,7 +174,6 @@ def __lldb_init_module(debugger, internal_dict):
     # --------------- COMMAND ALIASES --------------- #
     debugger.HandleCommand("command alias fhelp formatter_help")
     debugger.HandleCommand("command alias fexplain formatter_explain")
-    debugger.HandleCommand("command alias pptree pptree_preorder")
     debugger.HandleCommand("command alias webt webtree")
     debugger.HandleCommand("command alias webg webgraph")
 

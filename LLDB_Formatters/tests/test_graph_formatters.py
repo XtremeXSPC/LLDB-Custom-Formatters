@@ -15,7 +15,6 @@ from LLDB_Formatters.graph import GraphProvider, graph_node_summary_provider
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 
 
-# ----- Test Cases for Graph Formatters ----- #
 class TestGraphFormatters(unittest.TestCase):
     """A test suite for graph formatters."""
 
@@ -115,6 +114,17 @@ class TestGraphFormatters(unittest.TestCase):
         plain_summary = summary.replace("\x1b[33m", "").replace("\x1b[0m", "")
         self.assertEqual(plain_summary, "40")
 
+    def test_graph_node_summary_respects_no_color(self):
+        with patch.dict(
+            "os.environ",
+            {"TERM_PROGRAM": "vscode", "NO_COLOR": "1"},
+            clear=False,
+        ):
+            summary = graph_node_summary_provider(self.node_a, {})
+
+        self.assertEqual(summary, "10 -> [20, 30]")
+        self.assertNotIn("\x1b[", summary)
+
     def test_graph_node_summary_requests_only_one_extra_neighbor_for_truncation(self):
         original_max = g_config.graph_max_neighbors
         g_config.graph_max_neighbors = 1
@@ -124,9 +134,11 @@ class TestGraphFormatters(unittest.TestCase):
                 "LLDB_Formatters.graph.iter_container_values",
                 return_value=[self.node_b, self.node_c],
             ) as iter_mock:
-                plain_summary = graph_node_summary_provider(self.node_a, {}).replace(
-                    "\x1b[33m", ""
-                ).replace("\x1b[0m", "")
+                plain_summary = (
+                    graph_node_summary_provider(self.node_a, {})
+                    .replace("\x1b[33m", "")
+                    .replace("\x1b[0m", "")
+                )
         finally:
             g_config.graph_max_neighbors = original_max
 

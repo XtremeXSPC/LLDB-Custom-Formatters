@@ -38,8 +38,6 @@ class MockSBValue:
         self._address = address if address is not None else id(self)
         self._address_map = address_map or {}
         self._valid = valid
-
-        # ----- Mock for the SBType object ----- #
         self._type_mock = Mock()
         self._type_mock.IsPointerType.return_value = self._is_pointer
 
@@ -51,8 +49,6 @@ class MockSBValue:
 
         self._type_mock.GetNumberOfFields.return_value = len(mock_fields)
         self._type_mock.GetFieldAtIndex.side_effect = lambda i: mock_fields[i]
-
-        # ----- Mock for the SBAddress object ----- #
         self._addr_mock = Mock()
         self._addr_mock.GetFileAddress.return_value = self._address
 
@@ -84,7 +80,6 @@ class MockSBValue:
         return self._valid
 
     def GetType(self):
-        # This is now a method, as required by the LLDB API.
         return self._type_mock
 
     def GetAddress(self):

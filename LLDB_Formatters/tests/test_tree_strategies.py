@@ -30,7 +30,6 @@ def _make_right_skewed_tree(depth):
     return current
 
 
-# ----- Test Cases for Tree Traversal Strategies ----- #
 class TestTreeStrategies(unittest.TestCase):
     """
     A test suite for our tree traversal strategies.

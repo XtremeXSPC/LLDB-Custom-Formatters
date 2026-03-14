@@ -26,6 +26,7 @@ from .helpers import (
     _safe_get_node_from_pointer,
     g_config,
     get_value_summary,
+    should_use_colors,
 )
 from .registry import register_summary, register_synthetic
 from .renderers import render_graph_dot
@@ -131,11 +132,15 @@ def graph_node_summary_provider(valobj, internal_dict):
     if not schema.value_field or not schema.neighbors_field:
         return unsupported_layout_summary("graph")
 
+    use_colors = should_use_colors()
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
+
     node_value = get_resolved_child(valobj, schema.value_field)
     neighbors = get_resolved_child(valobj, schema.neighbors_field)
 
     val_str = get_value_summary(node_value)
-    summary = f"{Colors.YELLOW}{val_str}{Colors.RESET}"
+    summary = f"{C_YELLOW}{val_str}{C_RESET}"
 
     if neighbors and neighbors.IsValid() and neighbors.MightHaveChildren():
         max_neighbors = g_config.graph_max_neighbors

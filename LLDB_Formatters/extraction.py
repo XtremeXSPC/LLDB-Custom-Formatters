@@ -143,6 +143,8 @@ class TreeNode:
     address: int
     value: str
     children: List[int] = field(default_factory=list)
+    left_child: int = 0
+    right_child: int = 0
 
 
 @dataclass
@@ -511,6 +513,14 @@ def extract_tree_structure(valobj) -> ExtractedTreeStructure:
             extraction.child_mode = node_schema.child_mode
 
         value = get_resolved_child(node_struct, node_schema.value_field)
+        left_child_addr = 0
+        right_child_addr = 0
+        if node_schema.child_mode == "binary":
+            left_child = get_resolved_child(node_struct, node_schema.left_field)
+            right_child = get_resolved_child(node_struct, node_schema.right_field)
+            left_child_addr = get_raw_pointer(left_child)
+            right_child_addr = get_raw_pointer(right_child)
+
         children_ptrs = get_tree_children(node_struct, node_schema)
         child_addresses = []
         next_children = []
@@ -537,6 +547,8 @@ def extract_tree_structure(valobj) -> ExtractedTreeStructure:
                 address=node_addr,
                 value=get_value_summary(value),
                 children=child_addresses,
+                left_child=left_child_addr,
+                right_child=right_child_addr,
             )
         )
 

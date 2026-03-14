@@ -18,6 +18,7 @@ from .command_helpers import (
     normalize_output_path,
     resolve_command_arguments,
     resolve_command_variable,
+    set_usage_error,
     unsupported_layout_message,
 )
 from .extraction import extract_tree_structure
@@ -202,73 +203,59 @@ def tree_summary_provider(valobj, internal_dict):
     return f"{summary}{diagnostics_suffix}"
 
 
-def _recursive_preorder_print(node_ptr, prefix, is_last, result, visited_addrs=None, depth=0):
+def _render_preorder_tree_lines(root_ptr, result):
     """
-    Render a tree branch as an ASCII diagram using pre-order traversal.
+    Render a tree branch as an ASCII diagram using iterative pre-order traversal.
 
-    The helper keeps track of visited addresses to avoid infinite recursion on
-    malformed cyclic structures and enforces the configured maximum depth.
+    The implementation mirrors the older recursive renderer, but it avoids
+    Python recursion limits on very deep trees while preserving cycle and depth
+    safeguards.
     """
 
-    if visited_addrs is None:
-        visited_addrs = set()
-
-    if not node_ptr or get_raw_pointer(node_ptr) == 0:
-        return
-    if depth > g_config.tree_max_depth:
-        result.AppendMessage(
-            f"{prefix}{'└── ' if is_last else '├── '}{Colors.RED}[depth limit]{Colors.RESET}"
-        )
+    if not root_ptr or get_raw_pointer(root_ptr) == 0:
         return
 
-    node_addr = get_raw_pointer(node_ptr)
-    if node_addr in visited_addrs:
-        result.AppendMessage(
-            f"{prefix}{'└── ' if is_last else '├── '}{Colors.RED}{SUMMARY_CYCLE_MARKER}{Colors.RESET}"
-        )
-        return
-    visited_addrs.add(node_addr)
+    use_colors = should_use_colors()
+    C_RED = Colors.RED if use_colors else ""
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
 
-    node = _safe_get_node_from_pointer(node_ptr)
-    if not node or not node.IsValid():
-        return
+    visited_addrs = set()
+    stack = [(root_ptr, "", True, 0)]
 
-    schema = resolve_tree_node_schema(node)
-    value = get_resolved_child(node, schema.value_field)
-    value_summary = get_value_summary(value)
+    while stack:
+        node_ptr, prefix, is_last, depth = stack.pop()
+        if not node_ptr or get_raw_pointer(node_ptr) == 0:
+            continue
 
-    result.AppendMessage(
-        f"{prefix}{'└── ' if is_last else '├── '}{Colors.YELLOW}{value_summary}{Colors.RESET}"
-    )
+        branch_prefix = f"{prefix}{'└── ' if is_last else '├── '}"
+        if depth > g_config.tree_max_depth:
+            result.AppendMessage(f"{branch_prefix}{C_RED}[depth limit]{C_RESET}")
+            continue
 
-    children = get_tree_children(node, schema)
-    for i, child in enumerate(children):
-        new_prefix = f"{prefix}{'    ' if is_last else '│   '}"
-        _recursive_preorder_print(
-            child,
-            new_prefix,
-            i == len(children) - 1,
-            result,
-            visited_addrs,
-            depth + 1,
-        )
+        node_addr = get_raw_pointer(node_ptr)
+        if node_addr in visited_addrs:
+            result.AppendMessage(f"{branch_prefix}{C_RED}{SUMMARY_CYCLE_MARKER}{C_RESET}")
+            continue
+        visited_addrs.add(node_addr)
+
+        node = _safe_get_node_from_pointer(node_ptr)
+        if not node or not node.IsValid():
+            continue
+
+        schema = resolve_tree_node_schema(node)
+        value = get_resolved_child(node, schema.value_field)
+        value_summary = get_value_summary(value)
+        result.AppendMessage(f"{branch_prefix}{C_YELLOW}{value_summary}{C_RESET}")
+
+        children = get_tree_children(node, schema)
+        child_prefix = f"{prefix}{'    ' if is_last else '│   '}"
+        for index in range(len(children) - 1, -1, -1):
+            stack.append((children[index], child_prefix, index == len(children) - 1, depth + 1))
 
 
-def _pptree_command_dispatcher(debugger, command, result, internal_dict, order):
-    """
-    Dispatch the `pptree_*` commands through a shared validation pipeline.
-
-    `order` selects the traversal mode. Pre-order produces a drawn tree,
-    while the other modes render a linearized visitation sequence.
-    """
-    _, _, tree_val = resolve_command_variable(
-        debugger,
-        command,
-        result,
-        f"pptree_{order}",
-    )
-    if not tree_val:
-        return
+def _render_pptree(tree_val, result, order):
+    """Render one tree using the requested traversal mode."""
 
     extraction = extract_tree_structure(tree_val)
     if extraction.error_message:
@@ -279,6 +266,9 @@ def _pptree_command_dispatcher(debugger, command, result, internal_dict, order):
         return
 
     root_node_ptr = extraction.root_ptr
+    use_colors = should_use_colors()
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
 
     result.AppendMessage(
         f"{tree_val.GetTypeName()} at {tree_val.GetAddress()} ({order.capitalize()}):"
@@ -286,7 +276,7 @@ def _pptree_command_dispatcher(debugger, command, result, internal_dict, order):
 
     # For 'preorder', we draw the tree visually.
     if order == "preorder":
-        _recursive_preorder_print(root_node_ptr, "", True, result)
+        _render_preorder_tree_lines(root_node_ptr, result)
         return
 
     # For other orders, we use the corresponding strategy to get a sequential list.
@@ -305,11 +295,65 @@ def _pptree_command_dispatcher(debugger, command, result, internal_dict, order):
         result.AppendMessage("[]")
         return
 
-    summary_parts = [f"{Colors.YELLOW}{v}{Colors.RESET}" for v in values]
+    summary_parts = [f"{C_YELLOW}{v}{C_RESET}" for v in values]
     summary = f"[{' -> '.join(summary_parts)}]"
     if metadata.get("truncated"):
         summary += f" {SUMMARY_TRUNCATION_MARKER}"
     result.AppendMessage(summary)
+
+
+def _pptree_command_dispatcher(debugger, command, result, internal_dict, order):
+    """
+    Dispatch the fixed-order `pptree_*` commands through the shared renderer.
+
+    `order` selects the traversal mode. Pre-order produces a drawn tree,
+    while the other modes render a linearized visitation sequence.
+    """
+    _, _, tree_val = resolve_command_variable(
+        debugger,
+        command,
+        result,
+        f"pptree_{order}",
+    )
+    if not tree_val:
+        return
+
+    _render_pptree(tree_val, result, order)
+
+
+def pptree_command(debugger, command, result, internal_dict):
+    """Render a tree using an optional traversal token, defaulting to pre-order."""
+
+    args, frame = resolve_command_arguments(
+        debugger,
+        command,
+        result,
+        "pptree",
+        "<variable> [preorder|inorder|postorder]",
+        min_args=1,
+    )
+    if not args or not frame:
+        return
+    if len(args) > 2:
+        set_usage_error(result, "pptree", "<variable> [preorder|inorder|postorder]")
+        return
+
+    var_name = args[0]
+    tree_val = find_variable(frame, var_name, result)
+    if not tree_val:
+        return
+
+    order_token = args[1] if len(args) > 1 else "preorder"
+    try:
+        _, resolved_order = create_tree_traversal_strategy(
+            order_token,
+            default_mode="preorder",
+        )
+    except ValueError as error:
+        result.SetError(str(error))
+        return
+
+    _render_pptree(tree_val, result, resolved_order)
 
 
 def pptree_preorder_command(debugger, command, result, internal_dict):

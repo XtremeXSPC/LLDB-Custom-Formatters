@@ -222,7 +222,10 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("->", dot_content)
 
     def test_export_graph_command_supports_undirected_mode(self):
-        output_file = Path(tempfile.mkdtemp(prefix="graph-export-undirected-", dir=RUNTIME_ROOT)) / "graph.dot"
+        output_file = (
+            Path(tempfile.mkdtemp(prefix="graph-export-undirected-", dir=RUNTIME_ROOT))
+            / "graph.dot"
+        )
         output = self._run_commands([f"export_graph my_graph {output_file} undirected"])
 
         self.assertIn("Successfully exported undirected graph", output)

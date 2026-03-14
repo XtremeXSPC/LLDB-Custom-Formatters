@@ -81,6 +81,12 @@ def _make_right_skewed_tree(depth):
     return current
 
 
+def _hide_type_fields(value):
+    type_mock = value.GetType()
+    type_mock.GetNumberOfFields.return_value = 0
+    type_mock.GetFieldAtIndex.side_effect = IndexError("no fields exposed")
+
+
 class TestExtractionLayer(unittest.TestCase):
     def test_extract_linear_structure_collects_nodes_and_diagnostics(self):
         node3 = MockSBValue(30, {"value": MockSBValue(30), "next": None, "prev": None})
@@ -110,6 +116,22 @@ class TestExtractionLayer(unittest.TestCase):
             [warning.code for warning in extraction.diagnostics.warnings], ["cycle_detected"]
         )
 
+    def test_extract_linear_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        node3 = MockSBValue(30, {"val": MockSBValue(30), "next": None}, type_name="Node<int>")
+        node2 = MockSBValue(20, {"val": MockSBValue(20), "next": node3}, type_name="Node<int>")
+        _hide_type_fields(node2)
+        head = MockSBValue(
+            children={"head": node2, "count": MockSBValue(2)},
+            type_name="LinkedList<int>",
+        )
+
+        extraction = extract_linear_structure(head, max_items=10)
+
+        self.assertIsNone(extraction.error_message)
+        self.assertEqual([node.value for node in extraction.nodes], ["20", "30"])
+        self.assertEqual(extraction.value_field, "val")
+        self.assertEqual(extraction.next_field, "next")
+
     def test_extract_tree_structure_builds_nodes_and_edges(self):
         left = MockSBValue(1, {"value": MockSBValue(1)})
         right = MockSBValue(3, {"value": MockSBValue(3)})
@@ -122,6 +144,25 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.size, 3)
         self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
         self.assertEqual(len(extraction.edges), 2)
+        self.assertEqual(extraction.child_mode, "binary")
+
+    def test_extract_tree_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        left = MockSBValue(1, {"value": MockSBValue(1)}, type_name="TreeNode<int>")
+        right = MockSBValue(3, {"value": MockSBValue(3)}, type_name="TreeNode<int>")
+        root = MockSBValue(
+            2,
+            {"left": left, "right": right, "value": MockSBValue(2)},
+            type_name="TreeNode<int>",
+        )
+        for node in (left, right, root):
+            _hide_type_fields(node)
+        tree = MockSBValue(children={"root": root, "size": MockSBValue(3)}, type_name="Tree<int>")
+
+        extraction = extract_tree_structure(tree)
+
+        self.assertIsNone(extraction.error_message)
+        self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
+        self.assertEqual(extraction.value_field, "value")
         self.assertEqual(extraction.child_mode, "binary")
 
     def test_extract_tree_structure_respects_depth_limit(self):
@@ -173,6 +214,34 @@ class TestExtractionLayer(unittest.TestCase):
             ),
         )
         self.assertEqual(extraction.neighbors_field, "neighbors")
+
+    def test_extract_graph_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+        node_b = MockSBValue(
+            20,
+            {"data": MockSBValue(20), "adjacency": MockSBValueContainer([])},
+            type_name="GraphNode<int>",
+        )
+        node_a = MockSBValue(
+            10,
+            {"data": MockSBValue(10), "adjacency": MockSBValueContainer([node_b])},
+            type_name="GraphNode<int>",
+        )
+        for node in (node_a, node_b):
+            _hide_type_fields(node)
+        graph = MockSBValue(
+            children={
+                "nodes": MockSBValueContainer([node_a, node_b]),
+                "num_nodes": MockSBValue(2),
+            },
+            type_name="Graph<int>",
+        )
+
+        extraction = extract_graph_structure(graph)
+
+        self.assertIsNone(extraction.error_message)
+        self.assertEqual(sorted(node.value for node in extraction.nodes), ["10", "20"])
+        self.assertEqual(extraction.value_field, "data")
+        self.assertEqual(extraction.neighbors_field, "adjacency")
 
     def test_extract_graph_structure_supports_debug_vector_storage(self):
         node_c = MockSBValue(

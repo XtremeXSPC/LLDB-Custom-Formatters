@@ -12,6 +12,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import os
+import re
 
 from .config import g_config
 from .pointers import (
@@ -38,6 +39,7 @@ class Colors:
 SUMMARY_CYCLE_MARKER = "[CYCLE]"
 SUMMARY_TRUNCATION_MARKER = "..."
 _TYPE_FIELD_NAME_CACHE = {}
+_FLOAT_LIKE_TYPE_RE = re.compile(r"\b(?:float|double|long double)\b", re.IGNORECASE)
 
 
 def debug_print(message):
@@ -192,6 +194,53 @@ def _safe_child_at_index(value_child, index):
         return value_child.GetChildAtIndex(index)
     except Exception:
         return None
+
+
+def _looks_like_float_type(type_name):
+    """Return whether a type name appears to describe a primitive floating value."""
+
+    return bool(_FLOAT_LIKE_TYPE_RE.search(type_name))
+
+
+def _normalize_float_like_value(raw_value):
+    """Return a shorter, more legible representation for floating-point text."""
+
+    if raw_value is None:
+        return None
+
+    text = str(raw_value).strip()
+    if not text:
+        return None
+
+    if text.lower() in {
+        "nan",
+        "+nan",
+        "-nan",
+        "inf",
+        "+inf",
+        "-inf",
+        "infinity",
+        "+infinity",
+        "-infinity",
+    }:
+        return text
+
+    try:
+        normalized = format(float(text), ".15g")
+    except Exception:
+        return None
+
+    if any(ch in text for ch in ".eE") and all(ch not in normalized for ch in ".eE"):
+        normalized += ".0"
+    return normalized
+
+
+def _format_alert_marker(text):
+    """Render one alert marker with red ANSI styling only when colors are enabled."""
+
+    if should_use_colors():
+        return f"{Colors.RED}{text}{Colors.RESET}"
+    return text
 
 
 def _looks_like_std_type(type_name, token):
@@ -375,7 +424,7 @@ def get_value_summary(value_child):
     internal implementation details whenever possible.
     """
     if not value_child or not value_child.IsValid():
-        return f"{Colors.RED}[invalid]{Colors.RESET}"
+        return _format_alert_marker("[invalid]")
 
     type_name = _safe_type_name(value_child)
 
@@ -408,9 +457,13 @@ def get_value_summary(value_child):
     # Fallback to GetValue() if no summary is available.
     raw_value = _safe_value_text(value_child)
     if raw_value not in (None, ""):
+        if _looks_like_float_type(type_name):
+            normalized_float = _normalize_float_like_value(raw_value)
+            if normalized_float is not None:
+                return normalized_float
         return raw_value
 
-    return f"{Colors.RED}[unavailable]{Colors.RESET}"
+    return _format_alert_marker("[unavailable]")
 
 
 # ----------------- Tree-specific Helpers (Centralized) ----------------- #

@@ -189,7 +189,10 @@ class TestPointerResolution(unittest.TestCase):
             name="node2",
         )
         linear = MockSBValue(
-            children={"head": make_libstdcxx_unique_ptr(node2, name="head"), "size": MockSBValue(2)},
+            children={
+                "head": make_libstdcxx_unique_ptr(node2, name="head"),
+                "size": MockSBValue(2),
+            },
             type_name="MyLinkedList<int>",
         )
 
