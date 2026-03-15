@@ -107,7 +107,9 @@ class TreeProvider:
             strategy, _ = create_tree_traversal_strategy(
                 default_mode=g_config.tree_traversal_strategy
             )
-            ordered_addresses = strategy.ordered_addresses(root_ptr, g_config.synthetic_max_children)
+            ordered_addresses = strategy.ordered_addresses(
+                root_ptr, g_config.synthetic_max_children
+            )
             nodes_by_address = _collect_tree_nodes_by_address(
                 root_ptr,
                 wanted_addresses=ordered_addresses,

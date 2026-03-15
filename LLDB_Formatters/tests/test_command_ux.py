@@ -140,7 +140,9 @@ class TestCommandUX(unittest.TestCase):
 
         export_graph_command(_make_debugger(), "", result, {})
 
-        self.assertEqual(result.error, "Usage: export_graph <variable> [file.dot] [directed|undirected]")
+        self.assertEqual(
+            result.error, "Usage: export_graph <variable> [file.dot] [directed|undirected]"
+        )
 
     def test_webgraph_usage_is_specific(self):
         """Ensure webgraph reports a precise usage string."""
@@ -278,7 +280,11 @@ class TestCommandUX(unittest.TestCase):
             children={
                 "root": MockSBValue(
                     2,
-                    {"left": leaf, "right": MockSBValue(0, is_pointer=True), "value": MockSBValue(2)},
+                    {
+                        "left": leaf,
+                        "right": MockSBValue(0, is_pointer=True),
+                        "value": MockSBValue(2),
+                    },
                 ),
                 "size": MockSBValue(2),
             },

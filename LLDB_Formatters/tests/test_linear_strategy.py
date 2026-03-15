@@ -51,9 +51,7 @@ class TestLinearStrategy(unittest.TestCase):
     def test_doubly_linked_list_detection(self):
         """Ensure traversal metadata detects doubly linked lists."""
 
-        node3 = MockSBValue(
-            30, {"value": MockSBValue(30), "next": None, "prev": None}
-        )
+        node3 = MockSBValue(30, {"value": MockSBValue(30), "next": None, "prev": None})
         node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3, "prev": None})
         head = MockSBValue(10, {"value": MockSBValue(10), "next": node2, "prev": None})
 

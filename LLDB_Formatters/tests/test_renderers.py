@@ -281,7 +281,9 @@ class TestRenderers(unittest.TestCase):
         self.assertIn("Node_0x20:sw -> Node_0x10:n;", dot)
         self.assertIn("Node_0x20:se -> Node_0x30:n;", dot)
         self.assertIn('Node_0x10 -> Node_0x30 [style="invis", weight=100];', dot)
-        self.assertLess(dot.index("Node_0x20:sw -> Node_0x10:n;"), dot.index("Node_0x20:se -> Node_0x30:n;"))
+        self.assertLess(
+            dot.index("Node_0x20:sw -> Node_0x10:n;"), dot.index("Node_0x20:se -> Node_0x30:n;")
+        )
 
     def test_render_tree_dot_reserves_missing_binary_slots_with_placeholders(self):
         """Ensure tree DOT output reserves missing binary slots with placeholders."""
@@ -302,7 +304,7 @@ class TestRenderers(unittest.TestCase):
         self.assertIn("Node_0x20:se -> Node_0x30:n;", dot)
         self.assertIn('Null_0x20_L [shape=point, label="", width=0.01, style=invis];', dot)
         self.assertIn('Node_0x20:sw -> Null_0x20_L:n [style="invis"];', dot)
-        self.assertIn('{ rank=same; Null_0x20_L; Node_0x30; }', dot)
+        self.assertIn("{ rank=same; Null_0x20_L; Node_0x30; }", dot)
 
     def test_build_tree_renderer_payload_strips_ansi_sequences(self):
         """Ensure tree payload labels strip ANSI escape sequences."""

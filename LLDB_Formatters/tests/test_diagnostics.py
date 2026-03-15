@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from LLDB_Formatters.config import g_config
-from LLDB_Formatters.diagnostics import formatter_explain_command, format_extraction_report
+from LLDB_Formatters.diagnostics import format_extraction_report, formatter_explain_command
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,

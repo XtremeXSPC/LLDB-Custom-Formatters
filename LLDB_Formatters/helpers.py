@@ -501,9 +501,13 @@ def _safe_get_node_from_pointer(node_ptr, diagnostics=None, context="node"):
     )
 
     if resolution.kind == "object_address_fallback":
-        if diagnostics is not None and not any(
-            warning.code == "object_address_fallback" for warning in diagnostics.warnings
-        ) and should_warn_fallback:
+        if (
+            diagnostics is not None
+            and not any(
+                warning.code == "object_address_fallback" for warning in diagnostics.warnings
+            )
+            and should_warn_fallback
+        ):
             diagnostics.warn(
                 "object_address_fallback",
                 f"Resolved {context} via object-address fallback; LLDB did not expose a raw pointer layout.",

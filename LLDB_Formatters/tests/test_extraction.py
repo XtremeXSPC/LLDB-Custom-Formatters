@@ -143,7 +143,9 @@ class TestExtractionLayer(unittest.TestCase):
             [warning.code for warning in extraction.diagnostics.warnings], ["cycle_detected"]
         )
 
-    def test_extract_linear_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+    def test_extract_linear_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(
+        self,
+    ):
         """Ensure linear extraction still resolves fields when metadata is hidden."""
 
         node3 = MockSBValue(30, {"val": MockSBValue(30), "next": None}, type_name="Node<int>")
@@ -203,7 +205,9 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(len(extraction.edges), 2)
         self.assertEqual(extraction.child_mode, "binary")
 
-    def test_extract_tree_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+    def test_extract_tree_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(
+        self,
+    ):
         """Ensure tree extraction falls back to concrete children when needed."""
 
         left = MockSBValue(1, {"value": MockSBValue(1)}, type_name="TreeNode<int>")
@@ -238,14 +242,14 @@ class TestExtractionLayer(unittest.TestCase):
             g_config.tree_max_depth = original_depth_limit
 
         self.assertEqual([node.value for node in extraction.nodes], ["1", "2", "3"])
-        self.assertEqual([warning.code for warning in extraction.diagnostics.warnings], ["depth_limit_reached"])
+        self.assertEqual(
+            [warning.code for warning in extraction.diagnostics.warnings], ["depth_limit_reached"]
+        )
 
     def test_extract_tree_structure_respects_node_limit(self):
         """Ensure tree extraction can stop early when a node cap is requested."""
 
-        tree = MockSBValue(
-            children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)}
-        )
+        tree = MockSBValue(children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)})
 
         extraction = extract_tree_structure(tree, max_nodes=2)
 
@@ -291,7 +295,9 @@ class TestExtractionLayer(unittest.TestCase):
         )
         self.assertEqual(extraction.neighbors_field, "neighbors")
 
-    def test_extract_graph_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(self):
+    def test_extract_graph_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(
+        self,
+    ):
         """Ensure graph extraction resolves fields from concrete children when metadata is hidden."""
 
         node_b = MockSBValue(
@@ -328,7 +334,9 @@ class TestExtractionLayer(unittest.TestCase):
             30,
             {
                 "value": MockSBValue(30),
-                "neighbors": _make_debug_vector([], type_name="std::__debug::vector<TestGraphNode<int>*>"),
+                "neighbors": _make_debug_vector(
+                    [], type_name="std::__debug::vector<TestGraphNode<int>*>"
+                ),
             },
             type_name="TestGraphNode<int>",
         )
@@ -336,7 +344,9 @@ class TestExtractionLayer(unittest.TestCase):
             20,
             {
                 "value": MockSBValue(20),
-                "neighbors": _make_debug_vector([node_c], type_name="std::__debug::vector<TestGraphNode<int>*>"),
+                "neighbors": _make_debug_vector(
+                    [node_c], type_name="std::__debug::vector<TestGraphNode<int>*>"
+                ),
             },
             type_name="TestGraphNode<int>",
         )
@@ -344,7 +354,9 @@ class TestExtractionLayer(unittest.TestCase):
             10,
             {
                 "value": MockSBValue(10),
-                "neighbors": _make_debug_vector([node_b, node_c], type_name="std::__debug::vector<TestGraphNode<int>*>"),
+                "neighbors": _make_debug_vector(
+                    [node_b, node_c], type_name="std::__debug::vector<TestGraphNode<int>*>"
+                ),
             },
             type_name="TestGraphNode<int>",
         )
