@@ -49,6 +49,7 @@ POINTER_WRAPPER_TYPE_TOKENS = (
 )
 
 MAX_POINTER_RESOLUTION_DEPTH = 6
+MAX_POINTER_WRAPPER_CHILD_SCAN = 64
 
 
 @dataclass
@@ -188,6 +189,18 @@ def _safe_type_name(value) -> str:
         return ""
 
 
+def _safe_value_id(value):
+    """Return a stable LLDB value identity when available."""
+
+    if not value or not value.IsValid():
+        return None
+
+    try:
+        return value.GetID()
+    except Exception:
+        return id(value)
+
+
 def _looks_like_pointer_wrapper_type(type_name: str) -> bool:
     """Return whether a type name appears to be part of a smart-pointer wrapper chain."""
 
@@ -205,7 +218,7 @@ def _resolve_pointer_impl(value, allow_object_address, depth, seen_ids):
     if depth > MAX_POINTER_RESOLUTION_DEPTH:
         return PointerResolution()
 
-    base_id = id(base_value)
+    base_id = _safe_value_id(base_value)
     if base_id in seen_ids:
         return PointerResolution()
     seen_ids = seen_ids | {base_id}
@@ -261,7 +274,9 @@ def _resolve_pointer_impl(value, allow_object_address, depth, seen_ids):
             )
 
     candidate_names = set(DIRECT_POINTER_FIELDS + WRAPPER_FIELDS)
-    for index in range(_safe_num_children(base_value)):
+    child_count = _safe_num_children(base_value)
+    candidate_scan_count = min(child_count, MAX_POINTER_WRAPPER_CHILD_SCAN)
+    for index in range(candidate_scan_count):
         child = _safe_child_at_index(base_value, index)
         if not child:
             continue
@@ -286,7 +301,7 @@ def _resolve_pointer_impl(value, allow_object_address, depth, seen_ids):
             )
 
     if _looks_like_pointer_wrapper_type(type_name) or not allow_object_address:
-        for index in range(_safe_num_children(base_value)):
+        for index in range(candidate_scan_count):
             child = _safe_child_at_index(base_value, index)
             if not child:
                 continue

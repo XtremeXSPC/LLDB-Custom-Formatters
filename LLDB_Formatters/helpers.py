@@ -39,6 +39,7 @@ class Colors:
 SUMMARY_CYCLE_MARKER = "[CYCLE]"
 SUMMARY_TRUNCATION_MARKER = "..."
 _TYPE_FIELD_NAME_CACHE = {}
+_MAX_TYPE_FIELD_NAME_CACHE_ENTRIES = 2048
 _FLOAT_LIKE_TYPE_RE = re.compile(r"\b(?:float|double|long double)\b", re.IGNORECASE)
 
 
@@ -80,10 +81,13 @@ def type_has_field(type_obj, field_name):
         return False
 
     try:
-        hash(type_obj)
-        cache_key = type_obj
+        cache_key = type_obj.GetName() or None
     except Exception:
-        cache_key = id(type_obj)
+        cache_key = None
+
+    if cache_key in {None, "", "MockType"}:
+        cache_key = None
+
     field_names = _TYPE_FIELD_NAME_CACHE.get(cache_key)
     if field_names is None:
         names = set()
@@ -102,7 +106,10 @@ def type_has_field(type_obj, field_name):
                 names.add(name)
 
         field_names = frozenset(names)
-        _TYPE_FIELD_NAME_CACHE[cache_key] = field_names
+        if cache_key is not None:
+            if len(_TYPE_FIELD_NAME_CACHE) >= _MAX_TYPE_FIELD_NAME_CACHE_ENTRIES:
+                _TYPE_FIELD_NAME_CACHE.clear()
+            _TYPE_FIELD_NAME_CACHE[cache_key] = field_names
 
     return field_name in field_names
 
@@ -272,7 +279,10 @@ def _find_descendant_child_by_names(value_child, names, max_depth=6, seen_ids=No
     if seen_ids is None:
         seen_ids = set()
 
-    value_id = id(value_child)
+    try:
+        value_id = value_child.GetID()
+    except Exception:
+        value_id = id(value_child)
     if value_id in seen_ids:
         return None
     seen_ids = seen_ids | {value_id}
@@ -469,7 +479,7 @@ def get_value_summary(value_child):
 # ----------------- Tree-specific Helpers (Centralized) ----------------- #
 
 
-def _safe_get_node_from_pointer(node_ptr):
+def _safe_get_node_from_pointer(node_ptr, diagnostics=None, context="node"):
     """
     Resolve a pointer-like node reference and dereference it safely.
 
@@ -484,7 +494,20 @@ def _safe_get_node_from_pointer(node_ptr):
     if resolution.kind == "invalid" or resolution.is_null:
         return None
 
+    pointerish_type = _safe_type_name(node_ptr).lower()
+    should_warn_fallback = any(
+        token in pointerish_type
+        for token in ("unique_ptr", "shared_ptr", "weak_ptr", "_ptr", "pointer")
+    )
+
     if resolution.kind == "object_address_fallback":
+        if diagnostics is not None and not any(
+            warning.code == "object_address_fallback" for warning in diagnostics.warnings
+        ) and should_warn_fallback:
+            diagnostics.warn(
+                "object_address_fallback",
+                f"Resolved {context} via object-address fallback; LLDB did not expose a raw pointer layout.",
+            )
         debug_print("   - Using object-address fallback for non-pointer node storage.")
     elif resolution.matched_path:
         debug_print(

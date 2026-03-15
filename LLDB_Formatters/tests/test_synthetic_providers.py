@@ -194,6 +194,16 @@ class TestSyntheticProviders(unittest.TestCase):
         rendered = "\n".join(result.messages)
         self.assertIn("synthetic_max_children", rendered)
 
+    def test_formatter_config_lists_visualization_max_nodes(self):
+        """Ensure formatter_config exposes the visualization node limit setting."""
+
+        result = MockResult()
+
+        formatter_config_command(None, "", result, {})
+
+        rendered = "\n".join(result.messages)
+        self.assertIn("visualization_max_nodes", rendered)
+
     def test_linear_provider_exposes_indexed_children_in_list_order(self):
         """Ensure the linear provider exposes indexed children in traversal order."""
 
@@ -242,6 +252,18 @@ class TestSyntheticProviders(unittest.TestCase):
             self.assertEqual(provider.get_child_at_index(1).GetName(), "[1]")
 
         self.assertEqual(update_spy.call_count, 1)
+
+    def test_linear_provider_returns_safe_defaults_when_update_fails(self):
+        """Ensure linear synthetic providers fail closed on unexpected exceptions."""
+
+        provider = LinearProvider(_linear_fixture(), {})
+
+        with patch(
+            "LLDB_Formatters.linear.resolve_linear_container_schema",
+            side_effect=RuntimeError("boom"),
+        ):
+            self.assertEqual(provider.num_children(), 0)
+            self.assertIsNone(provider.get_child_at_index(0))
 
     def test_tree_provider_follows_selected_traversal_strategy(self):
         """Ensure the tree provider follows the configured traversal strategy."""
@@ -301,6 +323,30 @@ class TestSyntheticProviders(unittest.TestCase):
             self.assertEqual(provider.get_child_at_index(1).GetName(), "node2")
 
         self.assertEqual(update_spy.call_count, 1)
+
+    def test_tree_provider_returns_safe_defaults_when_update_fails(self):
+        """Ensure tree synthetic providers fail closed on unexpected exceptions."""
+
+        provider = TreeProvider(_tree_fixture(), {})
+
+        with patch(
+            "LLDB_Formatters.tree.resolve_tree_container_schema",
+            side_effect=RuntimeError("boom"),
+        ):
+            self.assertEqual(provider.num_children(), 0)
+            self.assertIsNone(provider.get_child_at_index(0))
+
+    def test_graph_provider_returns_safe_defaults_when_update_fails(self):
+        """Ensure graph synthetic providers fail closed on unexpected exceptions."""
+
+        provider = GraphProvider(_graph_fixture(), {})
+
+        with patch(
+            "LLDB_Formatters.graph.resolve_graph_container_schema",
+            side_effect=RuntimeError("boom"),
+        ):
+            self.assertEqual(provider.num_children(), 0)
+            self.assertIsNone(provider.get_child_at_index(0))
 
     def test_tree_provider_respects_tree_depth_limit(self):
         """Ensure the tree provider respects the configured depth limit."""

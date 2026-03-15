@@ -143,6 +143,17 @@ class TestGraphFormatters(unittest.TestCase):
         iter_mock.assert_called_once_with(neighbors, max_items=2)
         self.assertEqual(plain_summary, "10 -> [20] ...")
 
+    def test_graph_node_summary_returns_formatter_error_on_unexpected_exception(self):
+        """Ensure node summaries fail closed with a stable formatter error string."""
+
+        with patch(
+            "LLDB_Formatters.graph.resolve_graph_node_schema",
+            side_effect=RuntimeError("boom"),
+        ):
+            summary = graph_node_summary_provider(self.node_a, {})
+
+        self.assertEqual(summary, "<formatter error: boom>")
+
 
 if __name__ == "__main__":
     unittest.main()

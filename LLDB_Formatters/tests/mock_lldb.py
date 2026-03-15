@@ -42,6 +42,8 @@ class MockSBValue:
         self._valid = valid
         self._type_mock = Mock()
         self._type_mock.IsPointerType.return_value = self._is_pointer
+        field_signature = ",".join(sorted(self._children.keys()))
+        self._type_mock.GetName.return_value = f"{self._type_name}|{field_signature}"
 
         mock_fields = []
         for name in self._children.keys():
@@ -53,6 +55,7 @@ class MockSBValue:
         self._type_mock.GetFieldAtIndex.side_effect = lambda i: mock_fields[i]
         self._addr_mock = Mock()
         self._addr_mock.GetFileAddress.return_value = self._address
+        self._id = address if address is not None else id(self)
 
     def GetChildMemberWithName(self, name):
         """Return one named child value when present."""
@@ -101,6 +104,11 @@ class MockSBValue:
         """Return the mock address object for this value."""
 
         return self._addr_mock
+
+    def GetID(self):
+        """Return a stable LLDB-like identifier for this value."""
+
+        return self._id
 
     def GetNonSyntheticValue(self):
         """Return the underlying non-synthetic representation of this value."""

@@ -12,7 +12,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from LLDB_Formatters.abi_layouts import resolve_vector_storage_layout
 from LLDB_Formatters.config import g_config
@@ -146,6 +146,28 @@ class TestLinearFormatters(unittest.TestCase):
             self.assertIn("[11, 22, 33]", summary)
         finally:
             g_config.summary_max_items = original_summary_max_items
+
+    def test_linear_summary_returns_formatter_error_on_unexpected_exception(self):
+        """Ensure linear summaries degrade to a stable formatter error string."""
+
+        with patch(
+            "LLDB_Formatters.linear.extract_linear_structure",
+            side_effect=RuntimeError("boom"),
+        ):
+            summary = linear_container_summary_provider(MockSBValue(), {})
+
+        self.assertEqual(summary, "<formatter error: boom>")
+
+    def test_vector_summary_returns_formatter_error_on_unexpected_exception(self):
+        """Ensure vector summaries degrade to a stable formatter error string."""
+
+        with patch(
+            "LLDB_Formatters.linear.resolve_vector_storage_layout",
+            side_effect=RuntimeError("boom"),
+        ):
+            summary = vector_summary_provider(MockSBValue(), {})
+
+        self.assertEqual(summary, "<formatter error: boom>")
 
 
 if __name__ == "__main__":

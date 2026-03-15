@@ -170,6 +170,7 @@ class ExtractedTreeStructure:
     root_ptr: Optional[object] = None
     root_address: int = 0
     is_empty: bool = False
+    truncated: bool = False
     error_message: Optional[str] = None
     nodes: List[TreeNode] = field(default_factory=list)
     edges: List[TreeEdge] = field(default_factory=list)
@@ -207,6 +208,7 @@ class ExtractedGraphStructure:
     num_nodes: Optional[int] = None
     num_edges: Optional[int] = None
     is_empty: bool = False
+    truncated: bool = False
     error_message: Optional[str] = None
     nodes: List[GraphNode] = field(default_factory=list)
     edges: List[GraphEdge] = field(default_factory=list)
@@ -340,9 +342,9 @@ def extract_supported_structure(
     if structure_kind == "linear":
         return structure_kind, extract_linear_structure(valobj, max_items=max_items)
     if structure_kind == "tree":
-        return structure_kind, extract_tree_structure(valobj)
+        return structure_kind, extract_tree_structure(valobj, max_nodes=max_items)
     if structure_kind == "graph":
-        return structure_kind, extract_graph_structure(valobj)
+        return structure_kind, extract_graph_structure(valobj, max_nodes=max_items)
     return None, None
 
 
@@ -371,7 +373,11 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
             extraction.size = 0
         return extraction
 
-    first_node = _safe_get_node_from_pointer(container_schema.head_ptr)
+    first_node = _safe_get_node_from_pointer(
+        container_schema.head_ptr,
+        diagnostics=diagnostics,
+        context="linear head node",
+    )
     if not first_node or not first_node.IsValid():
         extraction.error_message = "Could not dereference the resolved head pointer."
         diagnostics.warn("invalid_head", "The resolved head pointer could not be dereferenced.")
@@ -392,7 +398,7 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
 
     visited_addrs = set()
     current_ptr = container_schema.head_ptr
-    traversal_limit = max_items if max_items is not None else 1000000
+    traversal_limit = max_items if max_items is not None else 10000
 
     while get_raw_pointer(current_ptr) != 0:
         if len(extraction.nodes) >= traversal_limit:
@@ -413,7 +419,11 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
             break
         visited_addrs.add(node_addr)
 
-        node_struct = _safe_get_node_from_pointer(current_ptr)
+        node_struct = _safe_get_node_from_pointer(
+            current_ptr,
+            diagnostics=diagnostics,
+            context="linear node",
+        )
         if not node_struct or not node_struct.IsValid():
             diagnostics.warn(
                 "invalid_node",
@@ -445,7 +455,10 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
     return extraction
 
 
-def extract_tree_structure(valobj) -> ExtractedTreeStructure:
+def extract_tree_structure(
+    valobj,
+    max_nodes: Optional[int] = None,
+) -> ExtractedTreeStructure:
     """Extract a normalized tree model while enforcing depth and cycle safeguards."""
 
     diagnostics = ExtractionDiagnostics("tree")
@@ -472,10 +485,19 @@ def extract_tree_structure(valobj) -> ExtractedTreeStructure:
 
     visited_addrs = set()
     max_depth = g_config.tree_max_depth
+    node_limit = max_nodes if max_nodes is not None else None
     depth_limit_warned = False
     stack = [(extraction.root_ptr, 0)]
 
     while stack:
+        if node_limit is not None and len(extraction.nodes) >= node_limit:
+            extraction.truncated = True
+            diagnostics.warn(
+                "truncated",
+                f"Stopped tree extraction after reaching the node limit of {node_limit}.",
+            )
+            break
+
         node_ptr, depth = stack.pop()
         node_addr = get_raw_pointer(node_ptr)
         if node_addr == 0:
@@ -498,7 +520,11 @@ def extract_tree_structure(valobj) -> ExtractedTreeStructure:
             continue
         visited_addrs.add(node_addr)
 
-        node_struct = _safe_get_node_from_pointer(node_ptr)
+        node_struct = _safe_get_node_from_pointer(
+            node_ptr,
+            diagnostics=diagnostics,
+            context="tree node",
+        )
         if not node_struct or not node_struct.IsValid():
             diagnostics.warn(
                 "invalid_node",
@@ -561,7 +587,10 @@ def extract_tree_structure(valobj) -> ExtractedTreeStructure:
     return extraction
 
 
-def extract_graph_structure(valobj) -> ExtractedGraphStructure:
+def extract_graph_structure(
+    valobj,
+    max_nodes: Optional[int] = None,
+) -> ExtractedGraphStructure:
     """Extract a normalized graph model from an adjacency-list-style container."""
 
     diagnostics = ExtractionDiagnostics("graph")
@@ -592,7 +621,11 @@ def extract_graph_structure(valobj) -> ExtractedGraphStructure:
     node_map: Dict[int, GraphNode] = {}
     edge_set = set()
     for index, node_entry in enumerate(_iter_container_entries_for_extraction(nodes_container)):
-        node = _safe_get_node_from_pointer(node_entry)
+        node = _safe_get_node_from_pointer(
+            node_entry,
+            diagnostics=diagnostics,
+            context="graph node",
+        )
         if not node or not node.IsValid():
             diagnostics.warn(
                 "invalid_node",
@@ -609,6 +642,14 @@ def extract_graph_structure(valobj) -> ExtractedGraphStructure:
                 f"Encountered a null graph node entry at index {index}.",
             )
             continue
+
+        if max_nodes is not None and node_addr not in node_map and len(node_map) >= max_nodes:
+            extraction.truncated = True
+            diagnostics.warn(
+                "truncated",
+                f"Stopped graph extraction after reaching the node limit of {max_nodes}.",
+            )
+            break
 
         node_schema = resolve_graph_node_schema(node, diagnostics)
         if extraction.value_field is None:
@@ -627,7 +668,11 @@ def extract_graph_structure(valobj) -> ExtractedGraphStructure:
             for neighbor_index, neighbor_entry in enumerate(
                 _iter_container_entries_for_extraction(neighbors)
             ):
-                neighbor = _safe_get_node_from_pointer(neighbor_entry)
+                neighbor = _safe_get_node_from_pointer(
+                    neighbor_entry,
+                    diagnostics=diagnostics,
+                    context="graph neighbor",
+                )
                 if not neighbor or not neighbor.IsValid():
                     diagnostics.warn(
                         "invalid_neighbor",

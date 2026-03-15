@@ -21,6 +21,16 @@ except ImportError:
 from . import config, diagnostics, graph, linear, registry, tree, web_visualizer
 from .helpers import Colors, should_use_colors
 
+__all__ = [
+    "config",
+    "diagnostics",
+    "graph",
+    "linear",
+    "registry",
+    "tree",
+    "web_visualizer",
+]
+
 
 # ------------------------------- HELP COMMAND ------------------------------- #
 def formatter_help_command(debugger, command, result, internal_dict):
@@ -113,6 +123,12 @@ def __lldb_init_module(debugger, internal_dict):
         print("LLDB module not available - Skipping formatter registration")
         return
 
+    use_colors = should_use_colors()
+    C_GREEN = Colors.GREEN if use_colors else ""
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_CYAN = Colors.BOLD_CYAN if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
+
     print("Loading custom formatters from 'LLDB_Formatters' package...")
 
     # --------------- CATEGORY SETUP ---------------- #
@@ -135,7 +151,7 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeSummary.CreateWithFunctionName(function_path),
             )
             print(
-                f"  - Registered summary: {function_path} for '{Colors.YELLOW}{regex}{Colors.RESET}'"
+                f"  - Registered summary: {function_path} for '{C_YELLOW}{regex}{C_RESET}'"
             )
 
         elif item["type"] == "synthetic":
@@ -146,7 +162,7 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeSynthetic.CreateWithClassName(class_path),
             )
             print(
-                f"  - Registered synthetic: {class_path} for '{Colors.YELLOW}{regex}{Colors.RESET}'"
+                f"  - Registered synthetic: {class_path} for '{C_YELLOW}{regex}{C_RESET}'"
             )
 
     # -------- REGISTER CUSTOM LLDB COMMANDS -------- #
@@ -169,6 +185,8 @@ def __lldb_init_module(debugger, internal_dict):
         "webgraph": "LLDB_Formatters.web_visualizer.export_graph_web_command",
     }
     for command, function_path in command_map.items():
+        # Safety note: both values come from the static `command_map` above.
+        # Do not replace them with user-controlled strings.
         debugger.HandleCommand(f"command script add -f {function_path} {command}")
 
     # --------------- COMMAND ALIASES --------------- #
@@ -179,8 +197,8 @@ def __lldb_init_module(debugger, internal_dict):
 
     # ------- FINALIZATION AND USER FEEDBACK -------- #
     print(
-        f"{Colors.GREEN}Formatters and commands registered in category '{category_name}'.{Colors.RESET}"
+        f"{C_GREEN}Formatters and commands registered in category '{category_name}'.{C_RESET}"
     )
     print(
-        f"Type '{Colors.BOLD_CYAN}formatter_help{Colors.RESET}' or '{Colors.BOLD_CYAN}fhelp{Colors.RESET}' to see the list of new commands."
+        f"Type '{C_CYAN}formatter_help{C_RESET}' or '{C_CYAN}fhelp{C_RESET}' to see the list of new commands."
     )

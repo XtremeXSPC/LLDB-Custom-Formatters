@@ -27,6 +27,7 @@ from .helpers import (
     SUMMARY_TRUNCATION_MARKER,
     Colors,
     _safe_get_node_from_pointer,
+    debug_print,
     g_config,
     get_raw_pointer,
     get_value_summary,
@@ -95,26 +96,32 @@ class TreeProvider:
 
     def update(self):
         """Rebuild the synthetic children using the configured traversal order."""
+        try:
+            self.children = []
+            self._loaded = True
 
-        self.children = []
-        self._loaded = True
+            root_ptr = resolve_tree_container_schema(self.valobj).root_ptr
+            if not root_ptr or get_raw_pointer(root_ptr) == 0:
+                return
 
-        root_ptr = resolve_tree_container_schema(self.valobj).root_ptr
-        if not root_ptr or get_raw_pointer(root_ptr) == 0:
-            return
+            strategy, _ = create_tree_traversal_strategy(
+                default_mode=g_config.tree_traversal_strategy
+            )
+            ordered_addresses = strategy.ordered_addresses(root_ptr, g_config.synthetic_max_children)
+            nodes_by_address = _collect_tree_nodes_by_address(
+                root_ptr,
+                wanted_addresses=ordered_addresses,
+            )
 
-        strategy, _ = create_tree_traversal_strategy(default_mode=g_config.tree_traversal_strategy)
-        ordered_addresses = strategy.ordered_addresses(root_ptr, g_config.synthetic_max_children)
-        nodes_by_address = _collect_tree_nodes_by_address(
-            root_ptr,
-            wanted_addresses=ordered_addresses,
-        )
-
-        for index, address in enumerate(ordered_addresses):
-            node = nodes_by_address.get(address)
-            child = create_synthetic_child(self.valobj, f"[{index}]", address, node)
-            if child:
-                self.children.append(child)
+            for index, address in enumerate(ordered_addresses):
+                node = nodes_by_address.get(address)
+                child = create_synthetic_child(self.valobj, f"[{index}]", address, node)
+                if child:
+                    self.children.append(child)
+        except Exception as exc:
+            self.children = []
+            self._loaded = True
+            debug_print(f"TreeProvider.update() failed: {exc}")
 
     def _ensure_updated(self):
         """Populate synthetic children lazily on the first LLDB access."""
@@ -124,17 +131,23 @@ class TreeProvider:
 
     def num_children(self):
         """Return the number of synthetic tree nodes available for expansion."""
-
-        self._ensure_updated()
-        return len(self.children)
+        try:
+            self._ensure_updated()
+            return len(self.children)
+        except Exception as exc:
+            debug_print(f"TreeProvider.num_children() failed: {exc}")
+            return 0
 
     def get_child_at_index(self, index):
         """Return the synthetic child at `index`, or `None` if unavailable."""
-
-        self._ensure_updated()
-        if 0 <= index < len(self.children):
-            return self.children[index]
-        return None
+        try:
+            self._ensure_updated()
+            if 0 <= index < len(self.children):
+                return self.children[index]
+            return None
+        except Exception as exc:
+            debug_print(f"TreeProvider.get_child_at_index() failed: {exc}")
+            return None
 
     def get_child_index(self, name):
         """Translate an LLDB synthetic child label into its numeric index."""
@@ -151,56 +164,60 @@ def tree_summary_provider(valobj, internal_dict):
     formats the visited values, and appends any incomplete-state markers that
     should remain visible to the user.
     """
-    use_colors = should_use_colors()
+    try:
+        use_colors = should_use_colors()
 
-    C_GREEN = Colors.GREEN if use_colors else ""
-    C_YELLOW = Colors.YELLOW if use_colors else ""
-    C_CYAN = Colors.BOLD_CYAN if use_colors else ""
-    C_RESET = Colors.RESET if use_colors else ""
-    C_RED = Colors.RED if use_colors else ""
-    diagnostics_suffix = ""
+        C_GREEN = Colors.GREEN if use_colors else ""
+        C_YELLOW = Colors.YELLOW if use_colors else ""
+        C_CYAN = Colors.BOLD_CYAN if use_colors else ""
+        C_RESET = Colors.RESET if use_colors else ""
+        C_RED = Colors.RED if use_colors else ""
+        diagnostics_suffix = ""
 
-    extraction = extract_tree_structure(valobj)
-    if g_config.diagnostics_enabled:
-        diagnostics_suffix = extraction.diagnostics.compact_summary()
-    if extraction.error_message:
-        return unsupported_layout_summary("tree", diagnostics_suffix)
-    if extraction.is_empty:
-        return f"Tree is empty{diagnostics_suffix}"
+        extraction = extract_tree_structure(valobj)
+        if g_config.diagnostics_enabled:
+            diagnostics_suffix = extraction.diagnostics.compact_summary()
+        if extraction.error_message:
+            return unsupported_layout_summary("tree", diagnostics_suffix)
+        if extraction.is_empty:
+            return f"Tree is empty{diagnostics_suffix}"
 
-    root_node_ptr = extraction.root_ptr
-    if not root_node_ptr or get_raw_pointer(root_node_ptr) == 0:
-        return f"Tree is empty{diagnostics_suffix}"
+        root_node_ptr = extraction.root_ptr
+        if not root_node_ptr or get_raw_pointer(root_node_ptr) == 0:
+            return f"Tree is empty{diagnostics_suffix}"
 
-    strategy, strategy_name = create_tree_traversal_strategy(
-        default_mode=g_config.tree_traversal_strategy
-    )
-    values, metadata = strategy.traverse(root_node_ptr, g_config.summary_max_items)
+        strategy, strategy_name = create_tree_traversal_strategy(
+            default_mode=g_config.tree_traversal_strategy
+        )
+        values, metadata = strategy.traverse(root_node_ptr, g_config.summary_max_items)
 
-    colored_values = []
-    for v in values:
-        if v.startswith("["):
-            colored_values.append(f"{C_RED}{v}{C_RESET}")
-        else:
-            colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
+        colored_values = []
+        for v in values:
+            if v.startswith("["):
+                colored_values.append(f"{C_RED}{v}{C_RESET}")
+            else:
+                colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
 
-    separator = f" {C_CYAN}->{C_RESET} "
-    summary_str = separator.join(colored_values)
+        separator = f" {C_CYAN}->{C_RESET} "
+        summary_str = separator.join(colored_values)
 
-    if metadata.get("truncated", False):
-        summary_str += f" {SUMMARY_TRUNCATION_MARKER}"
+        if metadata.get("truncated", False):
+            summary_str += f" {SUMMARY_TRUNCATION_MARKER}"
 
-    size_str = ""
-    if extraction.size is not None:
-        size_str = f"{C_GREEN}size = {extraction.size}{C_RESET}, "
+        size_str = ""
+        if extraction.size is not None:
+            size_str = f"{C_GREEN}size = {extraction.size}{C_RESET}, "
 
-    summary = f"{size_str}[{summary_str}] ({strategy_name})"
-    summary = append_incomplete_marker(
-        summary,
-        extraction,
-        visible_warning_codes=("cycle_detected",),
-    )
-    return f"{summary}{diagnostics_suffix}"
+        summary = f"{size_str}[{summary_str}] ({strategy_name})"
+        summary = append_incomplete_marker(
+            summary,
+            extraction,
+            visible_warning_codes=("cycle_detected",),
+        )
+        return f"{summary}{diagnostics_suffix}"
+    except Exception as exc:
+        debug_print(f"tree_summary_provider() failed: {exc}")
+        return f"<formatter error: {exc}>"
 
 
 def _render_preorder_tree_lines(root_ptr, result):

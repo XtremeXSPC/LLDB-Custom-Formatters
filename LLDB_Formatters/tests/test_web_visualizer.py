@@ -303,6 +303,51 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn("MyBinaryTree&lt;Foo&lt;int&gt; &amp; &quot;quoted&quot;&gt;", html)
         self.assertNotIn('tree<script>alert("x")</script>', html)
 
+    def test_list_visualization_html_escapes_script_breakout_sequences_in_json(self):
+        """Ensure JSON payloads cannot terminate the surrounding script tag."""
+
+        node = MockSBValue(
+            children={
+                "value": MockSBValue("</script><div>boom</div>"),
+                "next": _null_pointer("next"),
+            },
+            name="node1",
+            address=0x4100,
+            type_name="Node<string>",
+        )
+        list_value = MockSBValue(
+            children={"head": node, "size": MockSBValue(1)},
+            name="dangerous_list",
+            type_name="MyList<std::string>",
+        )
+
+        html = generate_list_visualization_html(list_value)
+
+        self.assertIsNotNone(html)
+        self.assertIn("\\u003c/script\\u003e\\u003cdiv\\u003eboom\\u003c/div\\u003e", html)
+        self.assertNotIn("</script><div>boom</div>", html)
+
+    def test_generate_html_rejects_template_paths_outside_template_directory(self):
+        """Ensure template rendering rejects attempts to escape the template base directory."""
+
+        html = _generate_html("../tree_visualizer.html", {})
+
+        self.assertIn("escaped base directory", html)
+
+    def test_list_visualization_html_respects_visualization_node_limit(self):
+        """Ensure list visualization extraction honors the dedicated node cap."""
+
+        original_limit = g_config.visualization_max_nodes
+        g_config.visualization_max_nodes = 1
+        try:
+            html = generate_list_visualization_html(_make_list_with_cycle_and_prev())
+        finally:
+            g_config.visualization_max_nodes = original_limit
+
+        self.assertIsNotNone(html)
+        self.assertIn("<th>Truncated</th><td>Yes</td>", html)
+        self.assertEqual(html.count('"index":'), 1)
+
     def test_generate_html_reports_unreplaced_placeholders(self):
         """Ensure raw template generation reports unreplaced placeholders."""
 

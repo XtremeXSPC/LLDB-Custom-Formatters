@@ -161,6 +161,32 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.value_field, "val")
         self.assertEqual(extraction.next_field, "next")
 
+    def test_extract_linear_structure_warns_when_node_resolution_uses_object_address_fallback(self):
+        """Ensure diagnostics surface object-address fallback resolution once."""
+
+        node2 = MockSBValue(
+            20,
+            {"value": MockSBValue(20), "next": None},
+            type_name="std::shared_ptr<Node<int>>",
+        )
+        node1 = MockSBValue(
+            10,
+            {"value": MockSBValue(10), "next": node2},
+            type_name="std::shared_ptr<Node<int>>",
+        )
+        list_value = MockSBValue(
+            children={"head": node1, "size": MockSBValue(2)},
+            type_name="LinkedList<int>",
+        )
+
+        extraction = extract_linear_structure(list_value, max_items=10)
+
+        self.assertEqual([node.value for node in extraction.nodes], ["10", "20"])
+        self.assertIn(
+            "object_address_fallback",
+            [warning.code for warning in extraction.diagnostics.warnings],
+        )
+
     def test_extract_tree_structure_builds_nodes_and_edges(self):
         """Ensure tree extraction builds nodes, edges, and binary metadata."""
 
@@ -213,6 +239,19 @@ class TestExtractionLayer(unittest.TestCase):
 
         self.assertEqual([node.value for node in extraction.nodes], ["1", "2", "3"])
         self.assertEqual([warning.code for warning in extraction.diagnostics.warnings], ["depth_limit_reached"])
+
+    def test_extract_tree_structure_respects_node_limit(self):
+        """Ensure tree extraction can stop early when a node cap is requested."""
+
+        tree = MockSBValue(
+            children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)}
+        )
+
+        extraction = extract_tree_structure(tree, max_nodes=2)
+
+        self.assertEqual([node.value for node in extraction.nodes], ["1", "2"])
+        self.assertTrue(extraction.truncated)
+        self.assertIn("truncated", [warning.code for warning in extraction.diagnostics.warnings])
 
     def test_extract_graph_structure_builds_directional_edges(self):
         """Ensure graph extraction preserves directed adjacency edges."""
@@ -335,6 +374,30 @@ class TestExtractionLayer(unittest.TestCase):
             ),
         )
         self.assertEqual(extraction.neighbors_field, "neighbors")
+
+    def test_extract_graph_structure_respects_node_limit(self):
+        """Ensure graph extraction can stop early when a node cap is requested."""
+
+        node_c = MockSBValue(30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])})
+        node_b = MockSBValue(
+            20, {"value": MockSBValue(20), "neighbors": MockSBValueContainer([node_c])}
+        )
+        node_a = MockSBValue(
+            10,
+            {"value": MockSBValue(10), "neighbors": MockSBValueContainer([node_b])},
+        )
+        graph = MockSBValue(
+            children={
+                "nodes": MockSBValueContainer([node_a, node_b, node_c]),
+                "num_nodes": MockSBValue(3),
+            }
+        )
+
+        extraction = extract_graph_structure(graph, max_nodes=2)
+
+        self.assertEqual(len(extraction.nodes), 2)
+        self.assertTrue(extraction.truncated)
+        self.assertIn("truncated", [warning.code for warning in extraction.diagnostics.warnings])
 
 
 if __name__ == "__main__":

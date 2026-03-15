@@ -45,12 +45,42 @@ _TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
 # ----------------------------------------------------------------------- #
 
 
+def _resolve_path_under_base(base_dir, *relative_parts):
+    """Resolve one bundled asset path and assert it stays under `base_dir`."""
+
+    normalized_base = os.path.abspath(base_dir)
+    full_path = os.path.abspath(os.path.join(normalized_base, *relative_parts))
+    if os.path.commonpath([full_path, normalized_base]) != normalized_base:
+        raise ValueError(f"Bundled asset path escaped base directory: {full_path}")
+    return full_path
+
+
+def _json_for_html_script(value):
+    """Serialize JSON so it is safe to embed inside an HTML `<script>` block."""
+
+    return (
+        json.dumps(value, ensure_ascii=True)
+        .replace("<", r"\u003c")
+        .replace(">", r"\u003e")
+        .replace("&", r"\u0026")
+    )
+
+
+def _visualization_node_limit():
+    """Return the configured node cap used by interactive visualizers."""
+
+    return max(1, getattr(g_config, "visualization_max_nodes", 256))
+
+
 def _load_static_file(file_path):
     """Load one bundled static asset used by the HTML visualizer templates."""
 
     try:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        full_path = os.path.join(script_dir, "templates/static", file_path)
+        full_path = _resolve_path_under_base(
+            os.path.join(script_dir, "templates", "static"),
+            file_path,
+        )
         with open(full_path, "r", encoding="utf-8") as f:
             return f.read()
     except Exception as e:
@@ -84,7 +114,10 @@ def _build_visjs_data_for_list(valobj, extracted_list=None):
     allows the caller to reuse a single validation path for LLDB commands.
     """
     if extracted_list is None:
-        extracted_list = extract_linear_structure(valobj)
+        extracted_list = extract_linear_structure(
+            valobj,
+            max_items=_visualization_node_limit(),
+        )
     if extracted_list.error_message or extracted_list.is_empty:
         return None
     return build_list_renderer_payload(extracted_list)
@@ -98,7 +131,10 @@ def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
     still operates on the same normalized graph model.
     """
     if extracted_graph is None:
-        extracted_graph = extract_graph_structure(valobj)
+        extracted_graph = extract_graph_structure(
+            valobj,
+            max_nodes=_visualization_node_limit(),
+        )
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
     return build_graph_renderer_payload(extracted_graph, directed=directed)
@@ -135,7 +171,10 @@ def _generate_html(template_name, template_data):
 
     try:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        template_path = os.path.join(script_dir, "templates", template_name)
+        template_path = _resolve_path_under_base(
+            os.path.join(script_dir, "templates"),
+            template_name,
+        )
         with open(template_path, "r", encoding="utf-8") as f:
             final_html = f.read()
         # Replace all placeholders with their corresponding data
@@ -149,7 +188,12 @@ def _generate_html(template_name, template_data):
             )
         return final_html
     except Exception as e:
-        return f"<html><body>Error generating visualizer from template '{template_name}': {e}</body></html>"
+        safe_template_name = html.escape(str(template_name))
+        safe_error = html.escape(str(e))
+        return (
+            f"<html><body>Error generating visualizer from template "
+            f"'{safe_template_name}': {safe_error}</body></html>"
+        )
 
 
 def generate_list_visualization_html(valobj, extracted_list=None):
@@ -169,15 +213,16 @@ def generate_list_visualization_html(valobj, extracted_list=None):
         "Type Name": valobj.GetTypeName(),
         "Size": list_data["list_size"],
         "Is Doubly Linked": "Yes" if list_data["is_doubly_linked"] else "No",
+        "Truncated": "Yes" if list_data["truncated"] else "No",
     }
     info_html = _build_type_info_html("List Information", info)
 
     template_data = {
-        "__NODES_DATA__": json.dumps(list_data["nodes_data"]),
-        "__EDGES_DATA__": json.dumps(list_data["edges_data"]),
-        "__TRAVERSAL_ORDER_DATA__": json.dumps(list_data["traversal_order"]),
-        "__IS_DOUBLY_LINKED__": json.dumps(list_data["is_doubly_linked"]),
-        "__CYCLE_DETECTED__": json.dumps(list_data["cycle_detected"]),
+        "__NODES_DATA__": _json_for_html_script(list_data["nodes_data"]),
+        "__EDGES_DATA__": _json_for_html_script(list_data["edges_data"]),
+        "__TRAVERSAL_ORDER_DATA__": _json_for_html_script(list_data["traversal_order"]),
+        "__IS_DOUBLY_LINKED__": _json_for_html_script(list_data["is_doubly_linked"]),
+        "__CYCLE_DETECTED__": _json_for_html_script(list_data["cycle_detected"]),
         "__TYPE_INFO_HTML__": info_html,
     }
     return _generate_html("list_visualizer.html", template_data)
@@ -191,7 +236,10 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
     and its visit order is embedded so the page can annotate that sequence.
     """
     if extracted_tree is None:
-        extracted_tree = extract_tree_structure(valobj)
+        extracted_tree = extract_tree_structure(
+            valobj,
+            max_nodes=_visualization_node_limit(),
+        )
     if extracted_tree.is_empty or extracted_tree.error_message:
         return None
 
@@ -217,12 +265,13 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
         "Size": tree_data["tree_size"],
         "Root Address": tree_data["root_address"],
         "Traversal": resolved_traversal_name or "n/a",
+        "Truncated": "Yes" if extracted_tree.truncated else "No",
     }
     info_html = _build_type_info_html("Tree Information", info)
 
     template_data = {
-        "__NODES_DATA__": json.dumps(tree_data["nodes_data"]),
-        "__EDGES_DATA__": json.dumps(tree_data["edges_data"]),
+        "__NODES_DATA__": _json_for_html_script(tree_data["nodes_data"]),
+        "__EDGES_DATA__": _json_for_html_script(tree_data["edges_data"]),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
     return _generate_html("tree_visualizer.html", template_data)
@@ -236,7 +285,10 @@ def generate_graph_visualization_html(valobj, directed=True, extracted_graph=Non
     by the interactive front-end renderer.
     """
     if extracted_graph is None:
-        extracted_graph = extract_graph_structure(valobj)
+        extracted_graph = extract_graph_structure(
+            valobj,
+            max_nodes=_visualization_node_limit(),
+        )
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
 
@@ -255,13 +307,14 @@ def generate_graph_visualization_html(valobj, directed=True, extracted_graph=Non
         "Nodes (V)": extracted_graph.num_nodes,
         "Edges (E)": graph_data["num_edges"],
         "Mode": "Directed" if graph_data["directed"] else "Undirected",
+        "Truncated": "Yes" if extracted_graph.truncated else "No",
     }
     info_html = _build_type_info_html("Graph Information", info)
 
     template_data = {
-        "__NODES_DATA__": json.dumps(graph_data["nodes_data"]),
-        "__EDGES_DATA__": json.dumps(graph_data["edges_data"]),
-        "__GRAPH_DIRECTED__": json.dumps(graph_data["directed"]),
+        "__NODES_DATA__": _json_for_html_script(graph_data["nodes_data"]),
+        "__EDGES_DATA__": _json_for_html_script(graph_data["edges_data"]),
+        "__GRAPH_DIRECTED__": _json_for_html_script(graph_data["directed"]),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
     return _generate_html("graph_visualizer.html", template_data)
@@ -336,7 +389,10 @@ def export_list_web_command(debugger, command, result, internal_dict):
     )
     if not valobj:
         return
-    extraction = extract_linear_structure(valobj)
+    extraction = extract_linear_structure(
+        valobj,
+        max_items=_visualization_node_limit(),
+    )
     if not _validate_visualizable_structure(result, "list", extraction):
         return
     html_content = generate_list_visualization_html(valobj, extracted_list=extraction)
@@ -364,7 +420,10 @@ def export_tree_web_command(debugger, command, result, internal_dict):
     except ValueError as error:
         result.SetError(str(error))
         return
-    extraction = extract_tree_structure(valobj)
+    extraction = extract_tree_structure(
+        valobj,
+        max_nodes=_visualization_node_limit(),
+    )
     if not _validate_visualizable_structure(result, "tree", extraction):
         return
     html_content = generate_tree_visualization_html(
@@ -393,7 +452,10 @@ def export_graph_web_command(debugger, command, result, internal_dict):
     except ValueError as error:
         result.SetError(str(error))
         return
-    extraction = extract_graph_structure(valobj)
+    extraction = extract_graph_structure(
+        valobj,
+        max_nodes=_visualization_node_limit(),
+    )
     if not _validate_visualizable_structure(result, "graph", extraction):
         return
     html_content = generate_graph_visualization_html(

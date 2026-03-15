@@ -72,6 +72,7 @@ def format_extraction_report(var_name: str, valobj, structure_kind: str, extract
                 f"Extracted nodes: {len(extraction.nodes)}",
                 f"Extracted edges: {len(extraction.edges)}",
                 f"Child mode: {extraction.child_mode if extraction.child_mode else 'unknown'}",
+                f"Truncated: {'yes' if extraction.truncated else 'no'}",
             ]
         )
     elif isinstance(extraction, ExtractedGraphStructure):
@@ -82,6 +83,7 @@ def format_extraction_report(var_name: str, valobj, structure_kind: str, extract
                 f"Reported edge count: {extraction.num_edges if extraction.num_edges is not None else 'N/A'}",
                 f"Extracted nodes: {len(extraction.nodes)}",
                 f"Extracted edges: {len(extraction.edges)}",
+                f"Truncated: {'yes' if extraction.truncated else 'no'}",
             ]
         )
 

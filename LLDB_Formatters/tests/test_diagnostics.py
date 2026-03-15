@@ -15,8 +15,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 from LLDB_Formatters.config import g_config
-from LLDB_Formatters.diagnostics import formatter_explain_command
-from LLDB_Formatters.extraction import ExtractedLinearStructure
+from LLDB_Formatters.diagnostics import formatter_explain_command, format_extraction_report
+from LLDB_Formatters.extraction import (
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+)
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 from LLDB_Formatters.tree import tree_summary_provider
 
@@ -135,6 +139,27 @@ class TestDiagnostics(unittest.TestCase):
 
         self.assertIsNone(result.error)
         extract_mock.assert_called_once_with(value, structure_kind="linear")
+
+    def test_format_extraction_report_includes_tree_and_graph_truncation_state(self):
+        """Ensure explain reports surface truncation state for tree and graph extractions."""
+
+        value = MockSBValue(name="structure", type_name="MyStructure<int>")
+
+        tree_report = format_extraction_report(
+            "tree_var",
+            value,
+            "tree",
+            ExtractedTreeStructure(truncated=True),
+        )
+        graph_report = format_extraction_report(
+            "graph_var",
+            value,
+            "graph",
+            ExtractedGraphStructure(truncated=True),
+        )
+
+        self.assertIn("Truncated: yes", tree_report)
+        self.assertIn("Truncated: yes", graph_report)
 
 
 if __name__ == "__main__":

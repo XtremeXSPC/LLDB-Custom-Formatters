@@ -12,6 +12,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import unittest
+from unittest.mock import patch
 
 from LLDB_Formatters.config import g_config
 from LLDB_Formatters.graph import GraphProvider
@@ -144,6 +145,28 @@ class TestSummarySemantics(unittest.TestCase):
         self.assertIn("size = 6", summary)
         self.assertIn("[1 -> 2 -> 3 ...]", summary)
         self.assertTrue(summary.endswith("[incomplete]"))
+
+    def test_tree_summary_returns_formatter_error_on_unexpected_exception(self):
+        """Ensure tree summary providers fail closed with a stable error string."""
+
+        with patch(
+            "LLDB_Formatters.tree.extract_tree_structure",
+            side_effect=RuntimeError("boom"),
+        ):
+            summary = tree_summary_provider(MockSBValue(type_name="MyBinaryTree<int>"), {})
+
+        self.assertEqual(summary, "<formatter error: boom>")
+
+    def test_graph_summary_returns_formatter_error_on_unexpected_exception(self):
+        """Ensure graph container summaries fail closed with a stable error string."""
+
+        with patch(
+            "LLDB_Formatters.graph.extract_graph_structure",
+            side_effect=RuntimeError("boom"),
+        ):
+            summary = GraphProvider(MockSBValue(type_name="MyGraph<int>"), {}).get_summary()
+
+        self.assertEqual(summary, "<formatter error: boom>")
 
 
 if __name__ == "__main__":

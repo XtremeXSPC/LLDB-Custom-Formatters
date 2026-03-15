@@ -48,6 +48,12 @@ SETTING_SPECS = (
         value_kind="integer",
     ),
     FormatterSettingSpec(
+        key="visualization_max_nodes",
+        default=256,
+        description="Max nodes extracted for web visualizers and HTML exports.",
+        value_kind="integer",
+    ),
+    FormatterSettingSpec(
         key="tree_max_depth",
         default=512,
         description="Max tree depth explored during extraction and traversal.",
