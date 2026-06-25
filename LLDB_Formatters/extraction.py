@@ -13,7 +13,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .abi_layouts import iter_container_values
 from .helpers import (
@@ -55,12 +55,21 @@ class ExtractionWarning:
 
 
 @dataclass
+class ExtractionNote:
+    """Represent one non-warning diagnostic note from extraction."""
+
+    code: str
+    message: str
+
+
+@dataclass
 class ExtractionDiagnostics:
     """Collect field-resolution traces and warnings for one extraction pass."""
 
     structure_kind: str
     field_resolutions: List[FieldResolution] = field(default_factory=list)
     warnings: List[ExtractionWarning] = field(default_factory=list)
+    notes: List[ExtractionNote] = field(default_factory=list)
 
     def record_resolution(self, role: str, candidates: List[str], matched: Optional[str]) -> None:
         """Record the candidate set and final match for one semantic role."""
@@ -77,6 +86,15 @@ class ExtractionDiagnostics:
 
         debug_print(f"[{self.structure_kind}] warning {code}: {message}")
         self.warnings.append(ExtractionWarning(code=code, message=message))
+
+    def note(self, code: str, message: str) -> None:
+        """Append one informational note unless it is already present."""
+
+        for existing in self.notes:
+            if existing.code == code and existing.message == message:
+                return
+        debug_print(f"[{self.structure_kind}] note {code}: {message}")
+        self.notes.append(ExtractionNote(code=code, message=message))
 
     def compact_summary(self) -> str:
         """Render diagnostics as a compact suffix suitable for formatter summaries."""
@@ -214,6 +232,121 @@ class ExtractedGraphStructure:
     edges: List[GraphEdge] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class StructureExtractorRegistration:
+    """Describe one plugin-provided custom structure extractor."""
+
+    name: str
+    priority: int
+    detector: Callable[[object], bool]
+    extractor: Callable[[object], object]
+    source_plugin: Optional[str] = None
+
+
+CUSTOM_STRUCTURE_EXTRACTORS: List[StructureExtractorRegistration] = []
+_CUSTOM_STRUCTURE_KIND_PREFIX = "custom:"
+
+
+def register_structure_extractor(
+    name,
+    priority,
+    detector,
+    extractor,
+    source_plugin=None,
+):
+    """
+    Register a plugin-provided detector/extractor pair.
+
+    Higher-priority custom extractors are evaluated before lower-priority
+    registrations and before the built-in structure-kind detection path.
+    """
+
+    if not name:
+        raise ValueError("Custom structure extractors require a non-empty name.")
+    if not callable(detector):
+        raise TypeError("Custom structure extractor detectors must be callable.")
+    if not callable(extractor):
+        raise TypeError("Custom structure extractors must be callable.")
+    if source_plugin is not None:
+        source_plugin = getattr(source_plugin, "name", str(source_plugin))
+
+    registration = StructureExtractorRegistration(
+        name=name,
+        priority=int(priority),
+        detector=detector,
+        extractor=extractor,
+        source_plugin=source_plugin,
+    )
+    for existing in CUSTOM_STRUCTURE_EXTRACTORS:
+        if existing == registration:
+            return existing
+    CUSTOM_STRUCTURE_EXTRACTORS.append(registration)
+    return registration
+
+
+def _iter_custom_structure_extractors():
+    """Yield custom extractors in deterministic priority order."""
+
+    return sorted(
+        CUSTOM_STRUCTURE_EXTRACTORS,
+        key=lambda registration: (-registration.priority, registration.name),
+    )
+
+
+def _custom_structure_kind(name):
+    """Return the public structure-kind token for a custom extractor."""
+
+    return f"{_CUSTOM_STRUCTURE_KIND_PREFIX}{name}"
+
+
+def _custom_name_from_kind(structure_kind):
+    """Return the extractor name embedded in a custom structure-kind token."""
+
+    if not structure_kind or not structure_kind.startswith(_CUSTOM_STRUCTURE_KIND_PREFIX):
+        return None
+    return structure_kind[len(_CUSTOM_STRUCTURE_KIND_PREFIX) :]
+
+
+def _find_custom_structure_extractor(name):
+    """Find a registered custom extractor by name."""
+
+    for registration in _iter_custom_structure_extractors():
+        if registration.name == name:
+            return registration
+    return None
+
+
+def _match_custom_structure_extractor(valobj):
+    """Return the highest-priority custom extractor whose detector accepts a value."""
+
+    for registration in _iter_custom_structure_extractors():
+        try:
+            if registration.detector(valobj):
+                return registration
+        except Exception as exc:
+            debug_print(f"Custom detector '{registration.name}' failed: {exc}")
+    return None
+
+
+def _annotate_custom_extraction(extraction, registration):
+    """Record the custom extractor source in the returned extraction diagnostics."""
+
+    diagnostics = getattr(extraction, "diagnostics", None)
+    if not diagnostics or not hasattr(diagnostics, "note"):
+        return extraction
+
+    source = (
+        f" from plugin '{registration.source_plugin}'"
+        if registration.source_plugin
+        else ""
+    )
+    diagnostics.note(
+        "plugin_extractor",
+        f"Matched custom extractor '{registration.name}'{source}.",
+    )
+    return extraction
+
+
 def _resolve_child_field(value, role: str, candidates: List[str], diagnostics):
     """Resolve one child field by candidate names and record the diagnostic result."""
 
@@ -318,8 +451,8 @@ def _iter_container_entries_for_extraction(value):
     return raw_entries
 
 
-def detect_structure_kind(valobj) -> Optional[str]:
-    """Infer whether a value looks like a supported linear, tree, or graph container."""
+def _detect_builtin_structure_kind(valobj) -> Optional[str]:
+    """Infer whether a value matches a built-in structure family."""
 
     if resolve_linear_container_schema(valobj).head_field:
         return "linear"
@@ -330,6 +463,15 @@ def detect_structure_kind(valobj) -> Optional[str]:
     return None
 
 
+def detect_structure_kind(valobj) -> Optional[str]:
+    """Infer whether a value looks like a supported or plugin-provided structure."""
+
+    custom_registration = _match_custom_structure_extractor(valobj)
+    if custom_registration:
+        return _custom_structure_kind(custom_registration.name)
+    return _detect_builtin_structure_kind(valobj)
+
+
 def extract_supported_structure(
     valobj,
     max_items: Optional[int] = None,
@@ -338,7 +480,26 @@ def extract_supported_structure(
     """Detect or reuse a structure kind and run the matching extraction routine."""
 
     if structure_kind is None:
-        structure_kind = detect_structure_kind(valobj)
+        custom_registration = _match_custom_structure_extractor(valobj)
+        if custom_registration:
+            extraction = custom_registration.extractor(valobj)
+            return (
+                _custom_structure_kind(custom_registration.name),
+                _annotate_custom_extraction(extraction, custom_registration),
+            )
+        structure_kind = _detect_builtin_structure_kind(valobj)
+
+    custom_name = _custom_name_from_kind(structure_kind)
+    if custom_name:
+        custom_registration = _find_custom_structure_extractor(custom_name)
+        if custom_registration:
+            extraction = custom_registration.extractor(valobj)
+            return (
+                _custom_structure_kind(custom_registration.name),
+                _annotate_custom_extraction(extraction, custom_registration),
+            )
+        return structure_kind, None
+
     if structure_kind == "linear":
         return structure_kind, extract_linear_structure(valobj, max_items=max_items)
     if structure_kind == "tree":

@@ -52,6 +52,7 @@ class AdapterDefinition:
     roles: Dict[str, Tuple[str, ...]]
     required_roles: Tuple[str, ...] = ()
     type_name_patterns: Tuple[str, ...] = ()
+    source_plugin: Optional[str] = None
 
 
 @dataclass
@@ -127,6 +128,104 @@ class GraphNodeSchema:
     adapter_name: Optional[str] = None
     value_field: Optional[str] = None
     neighbors_field: Optional[str] = None
+
+
+def _adapter_with_source(adapter_definition, source_plugin):
+    """Return an adapter carrying the requested plugin source metadata."""
+
+    if source_plugin is not None:
+        source_plugin = getattr(source_plugin, "name", str(source_plugin))
+    if source_plugin is None or adapter_definition.source_plugin == source_plugin:
+        return adapter_definition
+    return AdapterDefinition(
+        name=adapter_definition.name,
+        roles=adapter_definition.roles,
+        required_roles=adapter_definition.required_roles,
+        type_name_patterns=adapter_definition.type_name_patterns,
+        source_plugin=source_plugin,
+    )
+
+
+def _append_adapter(adapter_registry, adapter_definition, source_plugin=None):
+    """Append one adapter to a registry unless the exact definition exists."""
+
+    adapter = _adapter_with_source(adapter_definition, source_plugin)
+    for existing in adapter_registry:
+        if existing == adapter:
+            return adapter, adapter_registry
+    return adapter, adapter_registry + (adapter,)
+
+
+def register_linear_container_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided linear container adapter."""
+
+    global LINEAR_CONTAINER_ADAPTERS
+    adapter, LINEAR_CONTAINER_ADAPTERS = _append_adapter(
+        LINEAR_CONTAINER_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
+
+
+def register_linear_node_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided linear node adapter."""
+
+    global LINEAR_NODE_ADAPTERS
+    adapter, LINEAR_NODE_ADAPTERS = _append_adapter(
+        LINEAR_NODE_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
+
+
+def register_tree_container_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided tree container adapter."""
+
+    global TREE_CONTAINER_ADAPTERS
+    adapter, TREE_CONTAINER_ADAPTERS = _append_adapter(
+        TREE_CONTAINER_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
+
+
+def register_tree_node_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided tree node adapter."""
+
+    global TREE_NODE_ADAPTERS
+    adapter, TREE_NODE_ADAPTERS = _append_adapter(
+        TREE_NODE_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
+
+
+def register_graph_container_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided graph container adapter."""
+
+    global GRAPH_CONTAINER_ADAPTERS
+    adapter, GRAPH_CONTAINER_ADAPTERS = _append_adapter(
+        GRAPH_CONTAINER_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
+
+
+def register_graph_node_adapter(adapter_definition, source_plugin=None):
+    """Register a plugin-provided graph node adapter."""
+
+    global GRAPH_NODE_ADAPTERS
+    adapter, GRAPH_NODE_ADAPTERS = _append_adapter(
+        GRAPH_NODE_ADAPTERS,
+        adapter_definition,
+        source_plugin,
+    )
+    return adapter
 
 
 LINEAR_CONTAINER_ADAPTERS = (
@@ -452,6 +551,12 @@ def _record_resolutions(diagnostics, adapter, matched_fields, role_names):
 
     if diagnostics is None or adapter is None:
         return
+
+    if adapter.source_plugin and hasattr(diagnostics, "note"):
+        diagnostics.note(
+            "plugin_adapter",
+            f"Matched adapter '{adapter.name}' from plugin '{adapter.source_plugin}'.",
+        )
 
     for role, candidates in adapter.roles.items():
         diagnostics.record_resolution(

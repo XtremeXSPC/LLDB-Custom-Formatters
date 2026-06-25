@@ -15,7 +15,19 @@ import unittest
 from unittest.mock import patch
 
 from LLDB_Formatters.config import g_config
-from LLDB_Formatters.extraction import extract_linear_structure
+from LLDB_Formatters.extraction import (
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+    ExtractionDiagnostics,
+    GraphEdge,
+    GraphNode,
+    LinearNode,
+    TreeEdge,
+    TreeNode,
+    extract_linear_structure,
+)
+from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.web_visualizer import (
     _generate_html,
@@ -363,13 +375,131 @@ class TestWebVisualizer(unittest.TestCase):
         extraction = extract_linear_structure(list_value)
 
         with patch(
-            "LLDB_Formatters.web_visualizer.extract_linear_structure",
+            "LLDB_Formatters.web_visualizer.extract_supported_structure",
             side_effect=AssertionError("unexpected second extraction"),
         ):
             html = generate_list_visualization_html(list_value, extracted_list=extraction)
 
         self.assertIsNotNone(html)
         self.assertIn('"kind": "cycle"', html)
+
+    def test_list_visualization_html_supports_custom_extractor_models(self):
+        """Ensure list HTML generation can consume plugin custom extractors."""
+
+        plugin = register_plugin("unit_test_web_list_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginWebList<int>"
+
+        def extractor(value):
+            return ExtractedLinearStructure(
+                diagnostics=ExtractionDiagnostics("linear"),
+                size=2,
+                nodes=[
+                    LinearNode(address=0x10, value="10", next_address=0x20),
+                    LinearNode(address=0x20, value="20", next_address=0),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_web_list",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+
+        html = generate_list_visualization_html(
+            MockSBValue(name="plugin_list", type_name="PluginWebList<int>")
+        )
+
+        self.assertIsNotNone(html)
+        self.assertIn('"label": "10"', html)
+        self.assertIn('"label": "20"', html)
+
+    def test_tree_visualization_html_supports_custom_extractor_models(self):
+        """Ensure tree HTML generation can consume plugin custom extractors."""
+
+        plugin = register_plugin("unit_test_web_tree_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginWebTree<int>"
+
+        def extractor(value):
+            return ExtractedTreeStructure(
+                diagnostics=ExtractionDiagnostics("tree"),
+                size=3,
+                root_address=0x20,
+                child_mode="binary",
+                nodes=[
+                    TreeNode(
+                        address=0x20,
+                        value="2",
+                        children=[0x10, 0x30],
+                        left_child=0x10,
+                        right_child=0x30,
+                    ),
+                    TreeNode(address=0x10, value="1"),
+                    TreeNode(address=0x30, value="3"),
+                ],
+                edges=[
+                    TreeEdge(source=0x20, target=0x10),
+                    TreeEdge(source=0x20, target=0x30),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_web_tree",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+
+        html = generate_tree_visualization_html(
+            MockSBValue(name="plugin_tree", type_name="PluginWebTree<int>")
+        )
+
+        self.assertIsNotNone(html)
+        self.assertIn("<th>Root Address</th><td>0x20</td>", html)
+        self.assertIn('"slot": "left"', html)
+        self.assertIn("<th>Traversal</th><td>preorder</td>", html)
+
+    def test_graph_visualization_html_supports_custom_extractor_models(self):
+        """Ensure graph HTML generation can consume plugin custom extractors."""
+
+        plugin = register_plugin("unit_test_web_graph_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginWebGraph<int>"
+
+        def extractor(value):
+            return ExtractedGraphStructure(
+                diagnostics=ExtractionDiagnostics("graph"),
+                num_nodes=2,
+                num_edges=1,
+                nodes=[
+                    GraphNode(address=0x10, value="10", neighbors=[0x20]),
+                    GraphNode(address=0x20, value="20"),
+                ],
+                edges=[GraphEdge(source=0x10, target=0x20)],
+            )
+
+        register_structure_extractor(
+            "unit_test_web_graph",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+
+        html = generate_graph_visualization_html(
+            MockSBValue(name="plugin_graph", type_name="PluginWebGraph<int>")
+        )
+
+        self.assertIsNotNone(html)
+        self.assertIn('"from": "0x10"', html)
+        self.assertIn('"to": "0x20"', html)
 
 
 if __name__ == "__main__":

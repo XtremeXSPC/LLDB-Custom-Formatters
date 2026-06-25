@@ -18,7 +18,7 @@ except ImportError:
 
 # Import all modules that contain registered formatters or commands.
 # This ensures that the decorators are run and the registry is populated.
-from . import config, diagnostics, graph, linear, registry, tree, web_visualizer
+from . import config, diagnostics, graph, linear, plugin_api, registry, tree, web_visualizer
 from .helpers import Colors, should_use_colors
 
 __all__ = [
@@ -26,6 +26,7 @@ __all__ = [
     "diagnostics",
     "graph",
     "linear",
+    "plugin_api",
     "registry",
     "tree",
     "web_visualizer",

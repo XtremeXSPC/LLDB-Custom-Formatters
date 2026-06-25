@@ -1,0 +1,308 @@
+# ============================================================================ #
+"""
+Unit tests for the provisional Pretty LLDB plugin extension API.
+
+This module exercises the Sprint 6 extension seams for formatter bindings,
+schema adapter contribution, plugin metadata, and custom extractor selection.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
+import unittest
+
+from LLDB_Formatters.diagnostics import format_extraction_report
+from LLDB_Formatters.extraction import (
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+    ExtractionDiagnostics,
+    GraphNode,
+    LinearNode,
+    TreeEdge,
+    TreeNode,
+    detect_structure_kind,
+    extract_linear_structure,
+    extract_supported_structure,
+)
+from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
+from LLDB_Formatters.plugin_api import (
+    AdapterDefinition,
+    get_registered_plugins,
+    register_linear_container_adapter,
+    register_linear_node_adapter,
+    register_plugin,
+    register_structure_extractor,
+    register_summary_binding,
+    register_synthetic_binding,
+    structure_summary_provider,
+)
+from LLDB_Formatters.registry import FORMATTER_REGISTRY
+from LLDB_Formatters.tests.mock_lldb import MockSBValue
+
+
+def _strip_ansi(text):
+    """Remove ANSI color sequences from formatter summaries."""
+
+    return (
+        text.replace("\x1b[33m", "")
+        .replace("\x1b[32m", "")
+        .replace("\x1b[31m", "")
+        .replace("\x1b[1;36m", "")
+        .replace("\x1b[0m", "")
+    )
+
+
+class TestPluginAPI(unittest.TestCase):
+    """Verify public plugin extension points without private registry mutation."""
+
+    def test_register_plugin_records_metadata_and_checks_core_version(self):
+        """Ensure plugin metadata is tracked and version floors are enforced."""
+
+        plugin = register_plugin(
+            "unit_test_metadata_plugin",
+            "0.1.0",
+            minimum_core_version="0.5.0",
+        )
+
+        self.assertIn(plugin, get_registered_plugins())
+        with self.assertRaises(RuntimeError):
+            register_plugin(
+                "unit_test_future_plugin",
+                "0.1.0",
+                minimum_core_version="999.0.0",
+            )
+
+    def test_formatter_binding_helpers_record_plugin_source(self):
+        """Ensure plugins can bind regexes to existing summary and synthetic providers."""
+
+        plugin = register_plugin("unit_test_binding_plugin", "0.1.0")
+        summary_regex = r"^UnitTestPluginList<.*>$"
+        synthetic_regex = r"^UnitTestPluginTree<.*>$"
+
+        summary_entry = register_summary_binding(
+            summary_regex,
+            linear_container_summary_provider,
+            source_plugin=plugin,
+        )
+        synthetic_entry = register_synthetic_binding(
+            synthetic_regex,
+            LinearProvider,
+            source_plugin=plugin,
+        )
+
+        self.assertIn(summary_entry, FORMATTER_REGISTRY)
+        self.assertEqual(
+            summary_entry["function_path"],
+            "LLDB_Formatters.linear.linear_container_summary_provider",
+        )
+        self.assertEqual(summary_entry["source_plugin"], plugin.name)
+        self.assertIn(synthetic_entry, FORMATTER_REGISTRY)
+        self.assertEqual(synthetic_entry["class_path"], "LLDB_Formatters.linear.LinearProvider")
+        self.assertEqual(synthetic_entry["source_plugin"], plugin.name)
+
+    def test_plugin_adapters_participate_in_schema_resolution(self):
+        """Ensure plugin adapters can normalize a custom list layout."""
+
+        plugin = register_plugin("unit_test_adapter_plugin", "0.1.0")
+        register_linear_container_adapter(
+            AdapterDefinition(
+                name="unit_test_plugin_linear_container",
+                roles={
+                    "head": ("plugin_head",),
+                    "size": ("plugin_size",),
+                },
+                required_roles=("head",),
+                type_name_patterns=(r"PluginList",),
+            ),
+            source_plugin=plugin,
+        )
+        register_linear_node_adapter(
+            AdapterDefinition(
+                name="unit_test_plugin_linear_node",
+                roles={
+                    "value": ("plugin_value",),
+                    "next": ("plugin_next",),
+                },
+                required_roles=("value", "next"),
+                type_name_patterns=(r"PluginNode",),
+            ),
+            source_plugin=plugin,
+        )
+
+        node2 = MockSBValue(
+            children={
+                "plugin_value": MockSBValue(20),
+                "plugin_next": None,
+            },
+            type_name="PluginNode<int>",
+        )
+        node1 = MockSBValue(
+            children={
+                "plugin_value": MockSBValue(10),
+                "plugin_next": node2,
+            },
+            type_name="PluginNode<int>",
+        )
+        list_value = MockSBValue(
+            children={
+                "plugin_head": node1,
+                "plugin_size": MockSBValue(2),
+            },
+            name="plugin_list",
+            type_name="PluginList<int>",
+        )
+
+        extraction = extract_linear_structure(list_value, max_items=10)
+        report = format_extraction_report("plugin_list", list_value, "linear", extraction)
+
+        self.assertEqual([node.value for node in extraction.nodes], ["10", "20"])
+        self.assertEqual(extraction.head_field, "plugin_head")
+        self.assertEqual(extraction.next_field, "plugin_next")
+        self.assertIn("plugin_adapter", report)
+        self.assertIn(plugin.name, report)
+
+    def test_custom_extractors_preempt_builtin_detection(self):
+        """Ensure custom extractors can be detected and reported by origin."""
+
+        plugin = register_plugin("unit_test_extractor_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginCustomLinear<int>"
+
+        def extractor(value):
+            return ExtractedLinearStructure(
+                diagnostics=ExtractionDiagnostics("linear"),
+                size=99,
+            )
+
+        register_structure_extractor(
+            "unit_test_custom_linear",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="custom_value", type_name="PluginCustomLinear<int>")
+
+        detected_kind = detect_structure_kind(value)
+        extracted_kind, extraction = extract_supported_structure(value)
+        report = format_extraction_report("custom_value", value, extracted_kind, extraction)
+
+        self.assertEqual(detected_kind, "custom:unit_test_custom_linear")
+        self.assertEqual(extracted_kind, "custom:unit_test_custom_linear")
+        self.assertEqual(extraction.size, 99)
+        self.assertIn("plugin_extractor", report)
+        self.assertIn(plugin.name, report)
+
+    def test_generic_summary_provider_formats_custom_linear_extraction(self):
+        """Ensure custom linear extractors can reuse the core summary provider."""
+
+        plugin = register_plugin("unit_test_linear_summary_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginLinearSummary<int>"
+
+        def extractor(value):
+            return ExtractedLinearStructure(
+                diagnostics=ExtractionDiagnostics("linear"),
+                size=2,
+                nodes=[
+                    LinearNode(address=0x10, value="10", next_address=0x20),
+                    LinearNode(address=0x20, value="20", next_address=0),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_linear_summary",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="plugin_linear", type_name="PluginLinearSummary<int>")
+
+        summary = _strip_ansi(structure_summary_provider(value, {}))
+
+        self.assertEqual(summary, "size = 2, [10 -> 20]")
+
+    def test_generic_summary_provider_formats_custom_tree_extraction(self):
+        """Ensure custom tree extractors can summarize model-only trees."""
+
+        plugin = register_plugin("unit_test_tree_summary_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginTreeSummary<int>"
+
+        def extractor(value):
+            return ExtractedTreeStructure(
+                diagnostics=ExtractionDiagnostics("tree"),
+                size=3,
+                root_address=0x20,
+                child_mode="binary",
+                nodes=[
+                    TreeNode(
+                        address=0x20,
+                        value="2",
+                        children=[0x10, 0x30],
+                        left_child=0x10,
+                        right_child=0x30,
+                    ),
+                    TreeNode(address=0x10, value="1"),
+                    TreeNode(address=0x30, value="3"),
+                ],
+                edges=[
+                    TreeEdge(source=0x20, target=0x10),
+                    TreeEdge(source=0x20, target=0x30),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_tree_summary",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="plugin_tree", type_name="PluginTreeSummary<int>")
+
+        summary = _strip_ansi(structure_summary_provider(value, {}))
+
+        self.assertEqual(summary, "size = 3, [2 -> 1 -> 3] (preorder)")
+
+    def test_generic_summary_provider_formats_custom_graph_extraction(self):
+        """Ensure custom graph extractors can reuse the core graph summary."""
+
+        plugin = register_plugin("unit_test_graph_summary_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginGraphSummary<int>"
+
+        def extractor(value):
+            return ExtractedGraphStructure(
+                diagnostics=ExtractionDiagnostics("graph"),
+                num_nodes=2,
+                num_edges=1,
+                nodes=[
+                    GraphNode(address=0x10, value="10", neighbors=[0x20]),
+                    GraphNode(address=0x20, value="20"),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_graph_summary",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="plugin_graph", type_name="PluginGraphSummary<int>")
+
+        summary = structure_summary_provider(value, {})
+
+        self.assertEqual(summary, "Graph | V = 2 | E = 1")
+
+
+if __name__ == "__main__":
+    unittest.main()

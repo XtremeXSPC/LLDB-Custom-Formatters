@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -18,7 +19,17 @@ import LLDB_Formatters as formatter_package
 from LLDB_Formatters import registry as registry_module
 from LLDB_Formatters.config import formatter_config_command, g_config
 from LLDB_Formatters.diagnostics import formatter_explain_command
+from LLDB_Formatters.extraction import (
+    ExtractedGraphStructure,
+    ExtractedTreeStructure,
+    ExtractionDiagnostics,
+    GraphEdge,
+    GraphNode,
+    TreeEdge,
+    TreeNode,
+)
 from LLDB_Formatters.graph import export_graph_command
+from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.tree import export_tree_command, pptree_command, pptree_preorder_command
 from LLDB_Formatters.web_visualizer import (
@@ -480,6 +491,103 @@ class TestCommandUX(unittest.TestCase):
                 result = MockResult()
                 command_fn(debugger, command_text, result, {})
                 self.assertEqual(result.error, "Graph layout is unsupported.")
+
+    def test_export_tree_supports_custom_extractor_models(self):
+        """Ensure export_tree can render plugin-provided tree models."""
+
+        plugin = register_plugin("unit_test_export_tree_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginExportTree<int>"
+
+        def extractor(value):
+            return ExtractedTreeStructure(
+                diagnostics=ExtractionDiagnostics("tree"),
+                size=3,
+                root_address=0x20,
+                child_mode="binary",
+                nodes=[
+                    TreeNode(
+                        address=0x20,
+                        value="2",
+                        children=[0x10, 0x30],
+                        left_child=0x10,
+                        right_child=0x30,
+                    ),
+                    TreeNode(address=0x10, value="1"),
+                    TreeNode(address=0x30, value="3"),
+                ],
+                edges=[
+                    TreeEdge(source=0x20, target=0x10),
+                    TreeEdge(source=0x20, target=0x30),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_export_tree",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        tree_value = MockSBValue(name="plugin_tree", type_name="PluginExportTree<int>")
+        debugger = _make_debugger(values={"plugin_tree": tree_value})
+
+        with tempfile.TemporaryDirectory(dir=".") as tmpdir:
+            output_path = f"{tmpdir}/tree.dot"
+            result = MockResult()
+            export_tree_command(debugger, f"plugin_tree {output_path}", result, {})
+            with open(output_path, "r", encoding="utf-8") as dot_file:
+                dot_content = dot_file.read()
+
+        self.assertIsNone(result.error)
+        self.assertIn("Successfully exported tree", "\n".join(result.messages))
+        self.assertIn('Node_0x20 [label="2"];', dot_content)
+        self.assertIn("Node_0x20:sw -> Node_0x10:n;", dot_content)
+        self.assertIn("Node_0x20:se -> Node_0x30:n;", dot_content)
+
+    def test_export_graph_supports_custom_extractor_models(self):
+        """Ensure export_graph can render plugin-provided graph models."""
+
+        plugin = register_plugin("unit_test_export_graph_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginExportGraph<int>"
+
+        def extractor(value):
+            return ExtractedGraphStructure(
+                diagnostics=ExtractionDiagnostics("graph"),
+                num_nodes=2,
+                num_edges=1,
+                nodes=[
+                    GraphNode(address=0x10, value="10", neighbors=[0x20]),
+                    GraphNode(address=0x20, value="20"),
+                ],
+                edges=[GraphEdge(source=0x10, target=0x20)],
+            )
+
+        register_structure_extractor(
+            "unit_test_export_graph",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        graph_value = MockSBValue(name="plugin_graph", type_name="PluginExportGraph<int>")
+        debugger = _make_debugger(values={"plugin_graph": graph_value})
+
+        with tempfile.TemporaryDirectory(dir=".") as tmpdir:
+            output_path = f"{tmpdir}/graph.dot"
+            result = MockResult()
+            export_graph_command(debugger, f"plugin_graph {output_path}", result, {})
+            with open(output_path, "r", encoding="utf-8") as dot_file:
+                dot_content = dot_file.read()
+
+        self.assertIsNone(result.error)
+        self.assertIn("Successfully exported directed graph", "\n".join(result.messages))
+        self.assertIn('Node_0x10 [label="10"];', dot_content)
+        self.assertIn('Node_0x20 [label="20"];', dot_content)
+        self.assertIn("Node_0x10 -> Node_0x20;", dot_content)
 
 
 if __name__ == "__main__":

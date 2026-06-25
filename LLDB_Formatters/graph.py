@@ -19,7 +19,11 @@ from .command_helpers import (
     resolve_command_arguments,
     unsupported_layout_message,
 )
-from .extraction import extract_graph_structure
+from .extraction import (
+    ExtractedGraphStructure,
+    extract_graph_structure,
+    extract_supported_structure,
+)
 from .helpers import (
     SUMMARY_TRUNCATION_MARKER,
     Colors,
@@ -39,6 +43,26 @@ from .schema_adapters import (
 from .summary_contract import append_incomplete_marker, unsupported_layout_summary
 from .synthetic_support import parse_synthetic_child_index
 from .visualization_options import parse_graph_export_arguments
+
+
+def format_graph_container_summary_from_extraction(extraction):
+    """Format a normalized graph extraction result as an LLDB summary string."""
+
+    diagnostics_suffix = (
+        extraction.diagnostics.compact_summary() if g_config.diagnostics_enabled else ""
+    )
+    if extraction.error_message:
+        return unsupported_layout_summary("graph", diagnostics_suffix)
+    if extraction.is_empty:
+        return f"Graph is empty{diagnostics_suffix}"
+
+    summary = "Graph"
+    if extraction.num_nodes is not None:
+        summary += f" | V = {extraction.num_nodes}"
+    if extraction.num_edges is not None:
+        summary += f" | E = {extraction.num_edges}"
+    summary = append_incomplete_marker(summary, extraction)
+    return f"{summary}{diagnostics_suffix}"
 
 
 @register_synthetic(r"^(Custom|My)?Graph<.*>$")
@@ -114,22 +138,7 @@ class GraphProvider:
         """
         try:
             extraction = extract_graph_structure(self.valobj)
-            diagnostics_suffix = (
-                extraction.diagnostics.compact_summary() if g_config.diagnostics_enabled else ""
-            )
-            if extraction.error_message:
-                return unsupported_layout_summary("graph", diagnostics_suffix)
-            if extraction.is_empty:
-                return f"Graph is empty{diagnostics_suffix}"
-
-            summary = "Graph"
-            if extraction.num_nodes is not None:
-                summary += f" | V = {extraction.num_nodes}"
-            if extraction.num_edges is not None:
-                summary += f" | E = {extraction.num_edges}"
-            summary = append_incomplete_marker(summary, extraction)
-            summary += diagnostics_suffix
-            return summary
+            return format_graph_container_summary_from_extraction(extraction)
         except Exception as exc:
             debug_print(f"GraphProvider.get_summary() failed: {exc}")
             return f"<formatter error: {exc}>"
@@ -221,7 +230,10 @@ def export_graph_command(debugger, command, result, internal_dict):
     if not graph_val:
         return
 
-    extracted_graph = extract_graph_structure(graph_val)
+    _, extracted_graph = extract_supported_structure(graph_val)
+    if not isinstance(extracted_graph, ExtractedGraphStructure):
+        result.SetError(unsupported_layout_message("graph"))
+        return
     if extracted_graph.error_message:
         result.SetError(unsupported_layout_message("graph"))
         return

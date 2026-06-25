@@ -21,7 +21,11 @@ from .command_helpers import (
     set_usage_error,
     unsupported_layout_message,
 )
-from .extraction import extract_tree_structure
+from .extraction import (
+    ExtractedTreeStructure,
+    extract_supported_structure,
+    extract_tree_structure,
+)
 from .helpers import (
     SUMMARY_CYCLE_MARKER,
     SUMMARY_TRUNCATION_MARKER,
@@ -83,6 +87,103 @@ def _collect_tree_nodes_by_address(root_ptr, wanted_addresses=None):
             stack.append(child_ptr)
 
     return nodes_by_address
+
+
+def _extracted_tree_child_addresses(node):
+    """Return child addresses from an extracted tree node in semantic order."""
+
+    addresses = []
+    if getattr(node, "left_child", 0):
+        addresses.append(node.left_child)
+    if getattr(node, "right_child", 0):
+        addresses.append(node.right_child)
+
+    seen = set(addresses)
+    for child_address in node.children:
+        if child_address in seen:
+            continue
+        addresses.append(child_address)
+        seen.add(child_address)
+    return addresses
+
+
+def _schedule_extracted_tree_frames(order, node, depth):
+    """Return traversal stack frames for one extracted tree node."""
+
+    visit_frame = ("visit", node.address, depth)
+    children = _extracted_tree_child_addresses(node)
+
+    if order == "preorder":
+        frames = [("enter", child, depth + 1) for child in reversed(children)]
+        frames.append(visit_frame)
+        return frames
+
+    if order == "postorder":
+        frames = [visit_frame]
+        frames.extend(("enter", child, depth + 1) for child in reversed(children))
+        return frames
+
+    if node.left_child or node.right_child:
+        frames = []
+        if node.right_child:
+            frames.append(("enter", node.right_child, depth + 1))
+        frames.append(visit_frame)
+        if node.left_child:
+            frames.append(("enter", node.left_child, depth + 1))
+        return frames
+
+    frames = [("enter", child, depth + 1) for child in reversed(children[1:])]
+    frames.append(visit_frame)
+    if children:
+        frames.append(("enter", children[0], depth + 1))
+    return frames
+
+
+def _traverse_extracted_tree_values(extraction, order, max_items):
+    """Traverse an extracted tree model without requiring live LLDB node pointers."""
+
+    nodes_by_address = {node.address: node for node in extraction.nodes}
+    root_address = extraction.root_address
+    if root_address == 0 and extraction.nodes:
+        root_address = extraction.nodes[0].address
+    if root_address == 0 or root_address not in nodes_by_address:
+        return [], {"truncated": False, "depth_limited": False}
+
+    values = []
+    visited = set()
+    depth_limited = False
+    limit_reached = False
+    stack = [("enter", root_address, 0)]
+
+    while stack:
+        if max_items is not None and len(values) >= max_items:
+            limit_reached = True
+            break
+
+        state, node_address, depth = stack.pop()
+        if state == "visit":
+            values.append(nodes_by_address[node_address].value)
+            continue
+
+        if node_address == 0 or node_address not in nodes_by_address:
+            continue
+        if depth > g_config.tree_max_depth:
+            depth_limited = True
+            continue
+        if node_address in visited:
+            if max_items is None or len(values) < max_items:
+                values.append(SUMMARY_CYCLE_MARKER)
+            continue
+        visited.add(node_address)
+
+        node = nodes_by_address[node_address]
+        for frame in _schedule_extracted_tree_frames(order, node, depth):
+            stack.append(frame)
+
+    return values, {
+        "truncated": limit_reached or depth_limited,
+        "depth_limited": depth_limited,
+    }
 
 
 @register_synthetic(r"^(Custom|My)?(Binary)?Tree<.*>$")
@@ -167,59 +268,69 @@ def tree_summary_provider(valobj, internal_dict):
     should remain visible to the user.
     """
     try:
-        use_colors = should_use_colors()
-
-        C_GREEN = Colors.GREEN if use_colors else ""
-        C_YELLOW = Colors.YELLOW if use_colors else ""
-        C_CYAN = Colors.BOLD_CYAN if use_colors else ""
-        C_RESET = Colors.RESET if use_colors else ""
-        C_RED = Colors.RED if use_colors else ""
-        diagnostics_suffix = ""
-
         extraction = extract_tree_structure(valobj)
-        if g_config.diagnostics_enabled:
-            diagnostics_suffix = extraction.diagnostics.compact_summary()
-        if extraction.error_message:
-            return unsupported_layout_summary("tree", diagnostics_suffix)
-        if extraction.is_empty:
-            return f"Tree is empty{diagnostics_suffix}"
-
-        root_node_ptr = extraction.root_ptr
-        if not root_node_ptr or get_raw_pointer(root_node_ptr) == 0:
-            return f"Tree is empty{diagnostics_suffix}"
-
-        strategy, strategy_name = create_tree_traversal_strategy(
-            default_mode=g_config.tree_traversal_strategy
-        )
-        values, metadata = strategy.traverse(root_node_ptr, g_config.summary_max_items)
-
-        colored_values = []
-        for v in values:
-            if v.startswith("["):
-                colored_values.append(f"{C_RED}{v}{C_RESET}")
-            else:
-                colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
-
-        separator = f" {C_CYAN}->{C_RESET} "
-        summary_str = separator.join(colored_values)
-
-        if metadata.get("truncated", False):
-            summary_str += f" {SUMMARY_TRUNCATION_MARKER}"
-
-        size_str = ""
-        if extraction.size is not None:
-            size_str = f"{C_GREEN}size = {extraction.size}{C_RESET}, "
-
-        summary = f"{size_str}[{summary_str}] ({strategy_name})"
-        summary = append_incomplete_marker(
-            summary,
-            extraction,
-            visible_warning_codes=("cycle_detected",),
-        )
-        return f"{summary}{diagnostics_suffix}"
+        return format_tree_summary_from_extraction(extraction)
     except Exception as exc:
         debug_print(f"tree_summary_provider() failed: {exc}")
         return f"<formatter error: {exc}>"
+
+
+def format_tree_summary_from_extraction(extraction):
+    """Format a normalized tree extraction result as an LLDB summary string."""
+
+    use_colors = should_use_colors()
+
+    C_GREEN = Colors.GREEN if use_colors else ""
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_CYAN = Colors.BOLD_CYAN if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
+    C_RED = Colors.RED if use_colors else ""
+    diagnostics_suffix = ""
+
+    if g_config.diagnostics_enabled:
+        diagnostics_suffix = extraction.diagnostics.compact_summary()
+    if extraction.error_message:
+        return unsupported_layout_summary("tree", diagnostics_suffix)
+    if extraction.is_empty:
+        return f"Tree is empty{diagnostics_suffix}"
+
+    strategy, strategy_name = create_tree_traversal_strategy(
+        default_mode=g_config.tree_traversal_strategy
+    )
+    root_node_ptr = extraction.root_ptr
+    if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
+        values, metadata = strategy.traverse(root_node_ptr, g_config.summary_max_items)
+    else:
+        values, metadata = _traverse_extracted_tree_values(
+            extraction,
+            strategy_name,
+            g_config.summary_max_items,
+        )
+
+    colored_values = []
+    for v in values:
+        if v.startswith("["):
+            colored_values.append(f"{C_RED}{v}{C_RESET}")
+        else:
+            colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
+
+    separator = f" {C_CYAN}->{C_RESET} "
+    summary_str = separator.join(colored_values)
+
+    if metadata.get("truncated", False):
+        summary_str += f" {SUMMARY_TRUNCATION_MARKER}"
+
+    size_str = ""
+    if extraction.size is not None:
+        size_str = f"{C_GREEN}size = {extraction.size}{C_RESET}, "
+
+    summary = f"{size_str}[{summary_str}] ({strategy_name})"
+    summary = append_incomplete_marker(
+        summary,
+        extraction,
+        visible_warning_codes=("cycle_detected",),
+    )
+    return f"{summary}{diagnostics_suffix}"
 
 
 def _render_preorder_tree_lines(root_ptr, result):
@@ -426,7 +537,10 @@ def export_tree_command(debugger, command, result, internal_dict):
     if not tree_val:
         return
 
-    extraction = extract_tree_structure(tree_val)
+    _, extraction = extract_supported_structure(tree_val)
+    if not isinstance(extraction, ExtractedTreeStructure):
+        result.SetError(unsupported_layout_message("tree"))
+        return
     if extraction.error_message:
         result.SetError(unsupported_layout_message("tree"))
         return
@@ -447,12 +561,12 @@ def export_tree_command(debugger, command, result, internal_dict):
         strategy = strategy_map[traversal_order]
         should_annotate = True
     else:
-        strategy = PreOrderTreeStrategy()
+        strategy = None
         should_annotate = False
 
     traversal_addresses = None
     root_node_ptr = extraction.root_ptr
-    if should_annotate:
+    if should_annotate and root_node_ptr:
         traversal_addresses = strategy.ordered_addresses(root_node_ptr)
 
     dot_content = render_tree_dot(extraction, traversal_order=traversal_addresses)

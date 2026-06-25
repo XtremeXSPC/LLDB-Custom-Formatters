@@ -25,9 +25,10 @@ from .command_helpers import (
     unsupported_layout_message,
 )
 from .extraction import (
-    extract_graph_structure,
-    extract_linear_structure,
-    extract_tree_structure,
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+    extract_supported_structure,
 )
 from .helpers import debug_print, g_config
 from .renderers import (
@@ -72,6 +73,18 @@ def _visualization_node_limit():
     return max(1, getattr(g_config, "visualization_max_nodes", 256))
 
 
+def _extract_visualization_structure(valobj, expected_type):
+    """Extract a supported structure and ensure it matches one renderer family."""
+
+    _, extraction = extract_supported_structure(
+        valobj,
+        max_items=_visualization_node_limit(),
+    )
+    if isinstance(extraction, expected_type):
+        return extraction
+    return None
+
+
 def _load_static_file(file_path):
     """Load one bundled static asset used by the HTML visualizer templates."""
 
@@ -114,10 +127,9 @@ def _build_visjs_data_for_list(valobj, extracted_list=None):
     allows the caller to reuse a single validation path for LLDB commands.
     """
     if extracted_list is None:
-        extracted_list = extract_linear_structure(
-            valobj,
-            max_items=_visualization_node_limit(),
-        )
+        extracted_list = _extract_visualization_structure(valobj, ExtractedLinearStructure)
+    if extracted_list is None:
+        return None
     if extracted_list.error_message or extracted_list.is_empty:
         return None
     return build_list_renderer_payload(extracted_list)
@@ -131,10 +143,9 @@ def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
     still operates on the same normalized graph model.
     """
     if extracted_graph is None:
-        extracted_graph = extract_graph_structure(
-            valobj,
-            max_nodes=_visualization_node_limit(),
-        )
+        extracted_graph = _extract_visualization_structure(valobj, ExtractedGraphStructure)
+    if extracted_graph is None:
+        return None
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
     return build_graph_renderer_payload(extracted_graph, directed=directed)
@@ -236,19 +247,21 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
     and its visit order is embedded so the page can annotate that sequence.
     """
     if extracted_tree is None:
-        extracted_tree = extract_tree_structure(
-            valobj,
-            max_nodes=_visualization_node_limit(),
-        )
+        extracted_tree = _extract_visualization_structure(valobj, ExtractedTreeStructure)
+    if extracted_tree is None:
+        return None
     if extracted_tree.is_empty or extracted_tree.error_message:
         return None
 
     root_ptr = extracted_tree.root_ptr
     traversal_addresses = None
-    resolved_traversal_name = None
+    _, resolved_traversal_name = create_tree_traversal_strategy(
+        traversal_name,
+        default_mode=g_config.tree_traversal_strategy,
+    )
     if root_ptr:
-        strategy, resolved_traversal_name = create_tree_traversal_strategy(
-            traversal_name,
+        strategy, _ = create_tree_traversal_strategy(
+            resolved_traversal_name,
             default_mode=g_config.tree_traversal_strategy,
         )
         traversal_addresses = strategy.ordered_addresses(root_ptr)
@@ -285,10 +298,9 @@ def generate_graph_visualization_html(valobj, directed=True, extracted_graph=Non
     by the interactive front-end renderer.
     """
     if extracted_graph is None:
-        extracted_graph = extract_graph_structure(
-            valobj,
-            max_nodes=_visualization_node_limit(),
-        )
+        extracted_graph = _extract_visualization_structure(valobj, ExtractedGraphStructure)
+    if extracted_graph is None:
+        return None
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
 
@@ -389,10 +401,10 @@ def export_list_web_command(debugger, command, result, internal_dict):
     )
     if not valobj:
         return
-    extraction = extract_linear_structure(
-        valobj,
-        max_items=_visualization_node_limit(),
-    )
+    extraction = _extract_visualization_structure(valobj, ExtractedLinearStructure)
+    if extraction is None:
+        result.SetError(unsupported_layout_message("list"))
+        return
     if not _validate_visualizable_structure(result, "list", extraction):
         return
     html_content = generate_list_visualization_html(valobj, extracted_list=extraction)
@@ -420,10 +432,10 @@ def export_tree_web_command(debugger, command, result, internal_dict):
     except ValueError as error:
         result.SetError(str(error))
         return
-    extraction = extract_tree_structure(
-        valobj,
-        max_nodes=_visualization_node_limit(),
-    )
+    extraction = _extract_visualization_structure(valobj, ExtractedTreeStructure)
+    if extraction is None:
+        result.SetError(unsupported_layout_message("tree"))
+        return
     if not _validate_visualizable_structure(result, "tree", extraction):
         return
     html_content = generate_tree_visualization_html(
@@ -452,10 +464,10 @@ def export_graph_web_command(debugger, command, result, internal_dict):
     except ValueError as error:
         result.SetError(str(error))
         return
-    extraction = extract_graph_structure(
-        valobj,
-        max_nodes=_visualization_node_limit(),
-    )
+    extraction = _extract_visualization_structure(valobj, ExtractedGraphStructure)
+    if extraction is None:
+        result.SetError(unsupported_layout_message("graph"))
+        return
     if not _validate_visualizable_structure(result, "graph", extraction):
         return
     html_content = generate_graph_visualization_html(

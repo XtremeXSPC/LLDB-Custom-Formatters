@@ -43,6 +43,18 @@ def _append_warning_lines(lines, extraction):
         lines.append(f"  - {warning.code}: {warning.message}")
 
 
+def _append_note_lines(lines, extraction):
+    """Append informational diagnostics such as plugin-origin decisions."""
+
+    notes = getattr(extraction.diagnostics, "notes", ())
+    if not notes:
+        return
+
+    lines.append("Notes:")
+    for note in notes:
+        lines.append(f"  - {note.code}: {note.message}")
+
+
 def format_extraction_report(var_name: str, valobj, structure_kind: str, extraction) -> str:
     """Build a human-readable explanation report for one extracted structure."""
 
@@ -92,6 +104,7 @@ def format_extraction_report(var_name: str, valobj, structure_kind: str, extract
 
     _append_resolution_lines(lines, extraction)
     _append_warning_lines(lines, extraction)
+    _append_note_lines(lines, extraction)
     return "\n".join(lines)
 
 
@@ -115,4 +128,11 @@ def formatter_explain_command(debugger, command, result, internal_dict):
         return
 
     _, extraction = extract_supported_structure(valobj, structure_kind=structure_kind)
-    result.AppendMessage(format_extraction_report(var_name, valobj, structure_kind, extraction))
+    if extraction is None:
+        result.SetError(
+            f"Could not run extractor for detected structure kind '{structure_kind}'."
+        )
+        return
+    result.AppendMessage(
+        format_extraction_report(var_name, valobj, structure_kind, extraction)
+    )

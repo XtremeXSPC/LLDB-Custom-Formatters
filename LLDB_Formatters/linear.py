@@ -140,62 +140,68 @@ def linear_container_summary_provider(valobj, internal_dict):
     the final LLDB summary string.
     """
     try:
-        use_colors = should_use_colors()
         extraction = extract_linear_structure(valobj, max_items=g_config.summary_max_items)
-        diagnostics_suffix = (
-            extraction.diagnostics.compact_summary() if g_config.diagnostics_enabled else ""
-        )
-
-        if extraction.error_message:
-            return unsupported_layout_summary("linear", diagnostics_suffix)
-
-        if extraction.is_empty:
-            return f"size = 0, []{diagnostics_suffix}"
-
-        C_GREEN = Colors.GREEN if use_colors else ""
-        C_RESET = Colors.RESET if use_colors else ""
-        C_YELLOW = Colors.YELLOW if use_colors else ""
-        C_BOLD_CYAN = Colors.BOLD_CYAN if use_colors else ""
-        C_RED = Colors.RED if use_colors else ""
-
-        values = [node.value for node in extraction.nodes]
-        size_str = f"size = {extraction.size}" if extraction.size is not None else ""
-
-        colored_values = []
-        for v in values:
-            if v.startswith("["):
-                colored_values.append(f"{C_RED}{v}{C_RESET}")
-            else:
-                colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
-
-        separator = (
-            f" {C_BOLD_CYAN}<->{C_RESET} "
-            if extraction.is_doubly_linked
-            else f" {C_BOLD_CYAN}->{C_RESET} "
-        )
-
-        summary_str = separator.join(colored_values)
-
-        if extraction.cycle_detected:
-            cycle_label = f"{C_RED}{SUMMARY_CYCLE_MARKER}{C_RESET}"
-            if summary_str:
-                summary_str = f"{summary_str}{separator}{cycle_label}"
-            else:
-                summary_str = cycle_label
-
-        if extraction.truncated:
-            summary_str += f" {separator.strip()} {SUMMARY_TRUNCATION_MARKER}"
-
-        summary = f"{C_GREEN}{size_str}{C_RESET}, [{summary_str}]"
-        summary = append_incomplete_marker(
-            summary,
-            extraction,
-            visible_warning_codes=("cycle_detected", "truncated"),
-        )
-        return f"{summary}{diagnostics_suffix}"
+        return format_linear_summary_from_extraction(extraction)
     except Exception as exc:
         debug_print(f"linear_container_summary_provider() failed: {exc}")
         return f"<formatter error: {exc}>"
+
+
+def format_linear_summary_from_extraction(extraction):
+    """Format a normalized linear extraction result as an LLDB summary string."""
+
+    use_colors = should_use_colors()
+    diagnostics_suffix = (
+        extraction.diagnostics.compact_summary() if g_config.diagnostics_enabled else ""
+    )
+
+    if extraction.error_message:
+        return unsupported_layout_summary("linear", diagnostics_suffix)
+
+    if extraction.is_empty:
+        return f"size = 0, []{diagnostics_suffix}"
+
+    C_GREEN = Colors.GREEN if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_BOLD_CYAN = Colors.BOLD_CYAN if use_colors else ""
+    C_RED = Colors.RED if use_colors else ""
+
+    values = [node.value for node in extraction.nodes]
+    size_str = f"size = {extraction.size}" if extraction.size is not None else ""
+
+    colored_values = []
+    for v in values:
+        if v.startswith("["):
+            colored_values.append(f"{C_RED}{v}{C_RESET}")
+        else:
+            colored_values.append(f"{C_YELLOW}{v}{C_RESET}")
+
+    separator = (
+        f" {C_BOLD_CYAN}<->{C_RESET} "
+        if extraction.is_doubly_linked
+        else f" {C_BOLD_CYAN}->{C_RESET} "
+    )
+
+    summary_str = separator.join(colored_values)
+
+    if extraction.cycle_detected:
+        cycle_label = f"{C_RED}{SUMMARY_CYCLE_MARKER}{C_RESET}"
+        if summary_str:
+            summary_str = f"{summary_str}{separator}{cycle_label}"
+        else:
+            summary_str = cycle_label
+
+    if extraction.truncated:
+        summary_str += f" {separator.strip()} {SUMMARY_TRUNCATION_MARKER}"
+
+    summary = f"{C_GREEN}{size_str}{C_RESET}, [{summary_str}]"
+    summary = append_incomplete_marker(
+        summary,
+        extraction,
+        visible_warning_codes=("cycle_detected", "truncated"),
+    )
+    return f"{summary}{diagnostics_suffix}"
 
 
 @register_summary(r"^std::__1::vector<.*>$")
