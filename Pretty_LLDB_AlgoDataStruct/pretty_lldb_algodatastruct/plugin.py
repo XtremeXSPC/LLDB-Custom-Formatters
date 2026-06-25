@@ -1,0 +1,38 @@
+# ============================================================================ #
+"""
+Registration entry point for the AlgoDataStruct Pretty LLDB plugin.
+
+The entry point is idempotent and delegates all formatter contributions through
+Pretty LLDB's public plugin API.
+
+Author: XtremeXSPC
+Version: 0.1.0
+"""
+# ============================================================================ #
+
+from LLDB_Formatters.plugin_api import register_plugin
+
+from .adapters import register_adapters
+from .metadata import MINIMUM_CORE_VERSION, PLUGIN_NAME, PLUGIN_VERSION
+from .type_bindings import register_type_bindings
+
+_REGISTERED = False
+
+
+def register():
+    """Register AlgoDataStruct bindings/adapters once and return plugin metadata."""
+
+    global _REGISTERED
+
+    plugin = register_plugin(
+        PLUGIN_NAME,
+        PLUGIN_VERSION,
+        minimum_core_version=MINIMUM_CORE_VERSION,
+    )
+    if _REGISTERED:
+        return plugin
+
+    register_type_bindings(plugin)
+    register_adapters(plugin)
+    _REGISTERED = True
+    return plugin
