@@ -39,6 +39,7 @@ from LLDB_Formatters.plugin_api import (
     structure_summary_provider,
 )
 from LLDB_Formatters.registry import FORMATTER_REGISTRY
+from LLDB_Formatters.tests.fixtures import fake_plugin
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
 
@@ -302,6 +303,81 @@ class TestPluginAPI(unittest.TestCase):
         summary = structure_summary_provider(value, {})
 
         self.assertEqual(summary, "Graph | V = 2 | E = 1")
+
+    def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):
+        """Ensure a plugin module can register bindings and adapters publicly."""
+
+        plugin = fake_plugin.register()
+
+        summary_entries = [
+            entry
+            for entry in FORMATTER_REGISTRY
+            if entry.get("source_plugin") == plugin.name and entry["type"] == "summary"
+        ]
+        synthetic_entries = [
+            entry
+            for entry in FORMATTER_REGISTRY
+            if entry.get("source_plugin") == plugin.name and entry["type"] == "synthetic"
+        ]
+
+        self.assertIn(plugin, get_registered_plugins())
+        self.assertTrue(
+            any(entry["regex"] == r"^FakePluginList<.*>$" for entry in summary_entries)
+        )
+        self.assertTrue(
+            any(entry["regex"] == r"^FakePluginTree<.*>$" for entry in summary_entries)
+        )
+        self.assertTrue(
+            any(entry["regex"] == r"^FakePluginList<.*>$" for entry in synthetic_entries)
+        )
+
+        node2 = MockSBValue(
+            children={
+                "fake_value": MockSBValue(20),
+                "fake_next": None,
+            },
+            type_name="FakePluginNode<int>",
+        )
+        node1 = MockSBValue(
+            children={
+                "fake_value": MockSBValue(10),
+                "fake_next": node2,
+            },
+            type_name="FakePluginNode<int>",
+        )
+        list_value = MockSBValue(
+            children={
+                "fake_head": node1,
+                "fake_size": MockSBValue(2),
+            },
+            name="fake_list",
+            type_name=fake_plugin.ADAPTER_LIST_TYPE,
+        )
+
+        extraction = extract_linear_structure(list_value, max_items=10)
+        report = format_extraction_report("fake_list", list_value, "linear", extraction)
+
+        self.assertEqual([node.value for node in extraction.nodes], ["10", "20"])
+        self.assertEqual(extraction.head_field, "fake_head")
+        self.assertEqual(extraction.next_field, "fake_next")
+        self.assertIn("fake_plugin_linear_container", report)
+        self.assertIn(plugin.name, report)
+
+    def test_fake_plugin_fixture_uses_public_api_for_custom_extractors(self):
+        """Ensure a plugin module can provide custom extractors publicly."""
+
+        plugin = fake_plugin.register()
+        value = MockSBValue(name="fake_tree", type_name=fake_plugin.CUSTOM_TREE_TYPE)
+
+        detected_kind = detect_structure_kind(value)
+        summary = _strip_ansi(structure_summary_provider(value, {}))
+        _, extraction = extract_supported_structure(value)
+        report = format_extraction_report("fake_tree", value, detected_kind, extraction)
+
+        self.assertEqual(detected_kind, "custom:fake_plugin_tree")
+        self.assertEqual(summary, "size = 3, [2 -> 1 -> 3] (preorder)")
+        self.assertIn("plugin_extractor", report)
+        self.assertIn(plugin.name, report)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,13 @@ from .extraction import (
     ExtractedLinearStructure,
     ExtractedTreeStructure,
     extract_supported_structure,
+    ExtractionDiagnostics,
+    GraphEdge,
+    GraphNode,
+    LinearNode,
     register_structure_extractor,
+    TreeEdge,
+    TreeNode,
 )
 from .helpers import debug_print, g_config
 from .registry import register_summary_binding, register_synthetic_binding
@@ -136,7 +142,16 @@ def structure_summary_provider(valobj, internal_dict):
 __all__ = [
     "AdapterDefinition",
     "CORE_VERSION",
+    "ExtractedGraphStructure",
+    "ExtractedLinearStructure",
+    "ExtractedTreeStructure",
+    "ExtractionDiagnostics",
+    "GraphEdge",
+    "GraphNode",
+    "LinearNode",
     "PluginMetadata",
+    "TreeEdge",
+    "TreeNode",
     "get_registered_plugins",
     "register_graph_container_adapter",
     "register_graph_node_adapter",
