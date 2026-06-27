@@ -438,6 +438,52 @@ class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
         self.assertIn("container_head -> head_", output)
         self.assertIn("container_root -> root_", output)
 
+    def test_algodatastruct_graph_summaries_use_real_lldb_values(self):
+        """Ensure ADS graph summaries render through plugin extractors."""
+
+        output = self._run_commands(
+            [
+                "frame variable ads_graph_list",
+                "frame variable ads_graph_matrix",
+            ]
+        )
+
+        self.assertIn("ads_graph_list = Graph | V = 3 | E = 2", output)
+        self.assertIn("ads_graph_matrix = Graph | V = 3 | E = 2", output)
+
+    def test_algodatastruct_graph_export_uses_plugin_extractor(self):
+        """Ensure ADS graphs can reuse the core DOT exporter."""
+
+        output_file = (
+            Path(tempfile.mkdtemp(prefix="ads-graph-export-", dir=RUNTIME_ROOT))
+            / "graph.dot"
+        )
+        output = self._run_commands([f"export_graph ads_graph_list {output_file}"])
+
+        self.assertIn("Successfully exported directed graph", output)
+        self.assertTrue(output_file.exists(), "Expected graph.dot to be created.")
+
+        dot_content = output_file.read_text(encoding="utf-8")
+        self.assertIn('label="10"', dot_content)
+        self.assertIn('label="20"', dot_content)
+        self.assertIn('label="30"', dot_content)
+        self.assertIn("->", dot_content)
+
+    def test_algodatastruct_formatter_explain_reports_graph_plugin_extractor(self):
+        """Ensure graph diagnostics identify plugin custom extractors."""
+
+        output = self._run_commands(
+            [
+                "formatter_explain ads_graph_list",
+                "formatter_explain ads_graph_matrix",
+            ]
+        )
+
+        self.assertIn("Detected kind: custom:algodatastruct_adjacency_list_graph", output)
+        self.assertIn("Detected kind: custom:algodatastruct_adjacency_matrix_graph", output)
+        self.assertIn("plugin_extractor", output)
+        self.assertIn("Pretty_LLDB_AlgoDataStruct", output)
+
 
 if __name__ == "__main__":
     unittest.main()

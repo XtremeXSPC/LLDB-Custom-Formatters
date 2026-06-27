@@ -12,6 +12,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import inspect
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -316,6 +317,32 @@ def _find_custom_structure_extractor(name):
     return None
 
 
+def _invoke_custom_structure_extractor(registration, valobj, max_items=None):
+    """
+    Invoke a plugin extractor while preserving the original one-argument API.
+
+    Newer extractors can opt into bounded extraction by accepting a `max_items`
+    keyword argument or arbitrary keyword arguments. Older extractors continue
+    receiving only the value object.
+    """
+
+    extractor = registration.extractor
+    try:
+        signature = inspect.signature(extractor)
+    except (TypeError, ValueError):
+        return extractor(valobj)
+
+    parameters = signature.parameters.values()
+    supports_max_items = any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        or parameter.name == "max_items"
+        for parameter in parameters
+    )
+    if supports_max_items:
+        return extractor(valobj, max_items=max_items)
+    return extractor(valobj)
+
+
 def _match_custom_structure_extractor(valobj):
     """Return the highest-priority custom extractor whose detector accepts a value."""
 
@@ -482,7 +509,11 @@ def extract_supported_structure(
     if structure_kind is None:
         custom_registration = _match_custom_structure_extractor(valobj)
         if custom_registration:
-            extraction = custom_registration.extractor(valobj)
+            extraction = _invoke_custom_structure_extractor(
+                custom_registration,
+                valobj,
+                max_items=max_items,
+            )
             return (
                 _custom_structure_kind(custom_registration.name),
                 _annotate_custom_extraction(extraction, custom_registration),
@@ -493,7 +524,11 @@ def extract_supported_structure(
     if custom_name:
         custom_registration = _find_custom_structure_extractor(custom_name)
         if custom_registration:
-            extraction = custom_registration.extractor(valobj)
+            extraction = _invoke_custom_structure_extractor(
+                custom_registration,
+                valobj,
+                max_items=max_items,
+            )
             return (
                 _custom_structure_kind(custom_registration.name),
                 _annotate_custom_extraction(extraction, custom_registration),

@@ -22,6 +22,11 @@ TREE_CONTAINER_REGEX = (
     r"(?:BinarySearchTree|AVLTree|RedBlackTree|CompleteBinaryTree)<.*>$"
 )
 
+GRAPH_CONTAINER_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:graphs::)?)?"
+    r"(?:GraphAdjacencyList|GraphAdjacencyMatrix)<.*>$"
+)
+
 
 def register_type_bindings(plugin):
     """Register AlgoDataStruct formatter bindings and return their entries."""
@@ -45,6 +50,11 @@ def register_type_bindings(plugin):
         register_synthetic_binding(
             TREE_CONTAINER_REGEX,
             "LLDB_Formatters.tree.TreeProvider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            GRAPH_CONTAINER_REGEX,
+            "LLDB_Formatters.plugin_api.structure_summary_provider",
             source_plugin=plugin,
         ),
     )

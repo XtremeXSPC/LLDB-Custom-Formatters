@@ -29,7 +29,8 @@ from .extraction import (
     TreeEdge,
     TreeNode,
 )
-from .helpers import debug_print, g_config
+from .helpers import debug_print, g_config, get_child_member_by_names, get_value_summary
+from .pointers import dereference_pointer_like, get_raw_pointer
 from .registry import register_summary_binding, register_synthetic_binding
 from .schema_adapters import (
     AdapterDefinition,
@@ -152,7 +153,11 @@ __all__ = [
     "PluginMetadata",
     "TreeEdge",
     "TreeNode",
+    "dereference_pointer_like",
+    "get_child_member_by_names",
+    "get_raw_pointer",
     "get_registered_plugins",
+    "get_value_summary",
     "register_graph_container_adapter",
     "register_graph_node_adapter",
     "register_linear_container_adapter",

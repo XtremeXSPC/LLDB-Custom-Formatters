@@ -13,6 +13,7 @@ Version: 0.1.0
 from LLDB_Formatters.plugin_api import register_plugin
 
 from .adapters import register_adapters
+from .graph_extractors import register_graph_extractors
 from .metadata import MINIMUM_CORE_VERSION, PLUGIN_NAME, PLUGIN_VERSION
 from .type_bindings import register_type_bindings
 
@@ -34,5 +35,6 @@ def register():
 
     register_type_bindings(plugin)
     register_adapters(plugin)
+    register_graph_extractors(plugin)
     _REGISTERED = True
     return plugin
