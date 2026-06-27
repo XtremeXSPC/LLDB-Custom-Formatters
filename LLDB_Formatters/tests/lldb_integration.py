@@ -191,14 +191,25 @@ def available_compiler_variants():
     return variants
 
 
-def build_fixture(fixture_name, compiler_variant=None):
+def build_fixture(
+    fixture_name,
+    compiler_variant=None,
+    standard="-std=c++17",
+    include_dirs=None,
+    extra_flags=None,
+):
     """Compile one C++ fixture binary for LLDB integration testing."""
 
     compiler = compiler_variant.compiler if compiler_variant else find_compiler()
     if not compiler:
         raise unittest.SkipTest("C++ compiler not available for LLDB integration tests.")
 
-    extra_flags = list(compiler_variant.extra_flags) if compiler_variant else []
+    compiler_flags = list(compiler_variant.extra_flags) if compiler_variant else []
+    if extra_flags:
+        compiler_flags.extend(extra_flags)
+    include_flags = []
+    for include_dir in include_dirs or ():
+        include_flags.extend(["-I", str(include_dir)])
     source_path = FIXTURES_DIR / fixture_name
     RUNTIME_ROOT.mkdir(parents=True, exist_ok=True)
     build_prefix = f"fixture-{compiler_variant.name}-" if compiler_variant else "fixture-"
@@ -207,10 +218,11 @@ def build_fixture(fixture_name, compiler_variant=None):
 
     compile_cmd = [
         compiler,
-        "-std=c++17",
+        standard,
         "-g",
         "-O0",
-        *extra_flags,
+        *include_flags,
+        *compiler_flags,
         str(source_path),
         "-o",
         str(binary_path),
@@ -230,7 +242,7 @@ def build_fixture(fixture_name, compiler_variant=None):
     return binary_path
 
 
-def run_lldb_batch(binary_path, commands):
+def run_lldb_batch(binary_path, commands, pre_import_commands=None):
     """Run LLDB in batch mode against one binary with the provided commands."""
 
     lldb_path = find_lldb()
@@ -242,15 +254,21 @@ def run_lldb_batch(binary_path, commands):
         "-b",
         "-Q",
         str(binary_path),
-        "-o",
-        f"command script import {PACKAGE_ROOT}",
-        "-o",
-        "breakpoint set --name break_here",
-        "-o",
-        "run",
-        "-o",
-        "up",
     ]
+    for command in pre_import_commands or ():
+        lldb_cmd.extend(["-o", command])
+    lldb_cmd.extend(
+        [
+            "-o",
+            f"command script import {PACKAGE_ROOT}",
+            "-o",
+            "breakpoint set --name break_here",
+            "-o",
+            "run",
+            "-o",
+            "up",
+        ]
+    )
     for command in commands:
         lldb_cmd.extend(["-o", command])
     lldb_cmd.extend(["-o", "quit"])

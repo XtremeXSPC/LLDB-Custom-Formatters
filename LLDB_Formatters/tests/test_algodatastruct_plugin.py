@@ -73,7 +73,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
         self.assertTrue(
             any(
                 entry["type"] == "summary"
-                and _entry_matches_type(entry, "ads::SinglyLinkedList<int>")
+                and _entry_matches_type(entry, "ads::lists::SinglyLinkedList<int>")
                 and entry["function_path"]
                 == "LLDB_Formatters.linear.linear_container_summary_provider"
                 for entry in entries
@@ -82,7 +82,10 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
         self.assertTrue(
             any(
                 entry["type"] == "synthetic"
-                and _entry_matches_type(entry, "AlgoDataStruct::BinarySearchTree<int>")
+                and _entry_matches_type(
+                    entry,
+                    "AlgoDataStruct::trees::BinarySearchTree<int>",
+                )
                 and entry["class_path"] == "LLDB_Formatters.tree.TreeProvider"
                 for entry in entries
             )
@@ -219,10 +222,10 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
 
         entries = _plugin_entries()
         supported_names = (
-            "ads::BinarySearchTree<int>",
-            "ads::AVLTree<int>",
-            "ads::RedBlackTree<int>",
-            "AlgoDataStruct::CompleteBinaryTree<int>",
+            "ads::trees::BinarySearchTree<int>",
+            "ads::trees::AVLTree<int>",
+            "ads::trees::RedBlackTree<int>",
+            "AlgoDataStruct::trees::CompleteBinaryTree<int>",
         )
 
         for type_name in supported_names:

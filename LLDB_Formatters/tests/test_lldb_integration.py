@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,10 @@ from LLDB_Formatters.tests.lldb_integration import (
     classify_vector_abi_from_output,
     run_lldb_batch,
     strip_ansi,
+)
+
+ALGODATASTRUCT_ROOT = Path(
+    os.environ.get("ALGODATASTRUCT_ROOT", "/Volumes/LCS.Data/AlgoDataStruct")
 )
 
 
@@ -303,6 +308,135 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn('label="2: 2"', dot_content)
         self.assertIn('label="3: 3"', dot_content)
         self.assertIn("->", dot_content)
+
+
+class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
+    """Verify the AlgoDataStruct plugin against real LLDB values when available."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Build the AlgoDataStruct fixture or skip when the dependency is absent."""
+
+        include_dir = ALGODATASTRUCT_ROOT / "include"
+        if not include_dir.exists():
+            raise unittest.SkipTest(
+                f"AlgoDataStruct headers not available at {include_dir}."
+            )
+
+        try:
+            cls.binary_path = build_fixture(
+                "algodatastruct_smoke.cpp",
+                standard="-std=c++20",
+                include_dirs=(include_dir,),
+            )
+        except FileNotFoundError as error:
+            raise unittest.SkipTest(f"AlgoDataStruct fixture setup failed: {error}")
+        except RuntimeError as error:
+            raise unittest.SkipTest(str(error))
+
+    def _run_commands(self, commands):
+        """Run LLDB with the AlgoDataStruct plugin registered before core import."""
+
+        plugin_import = (
+            "script import sys; "
+            f"sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r}); "
+            "import Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct as algods; "
+            "algods.register()"
+        )
+        result = run_lldb_batch(
+            self.binary_path,
+            commands,
+            pre_import_commands=(plugin_import,),
+        )
+        combined_output = strip_ansi(f"{result.stdout}\n{result.stderr}")
+        if (
+            result.returncode != 0
+            and "error: process exited with status -1 (no such process)" in combined_output
+        ):
+            raise unittest.SkipTest(
+                "LLDB process launch is blocked in the current execution environment."
+            )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"LLDB batch command failed.\nOutput:\n{combined_output}",
+        )
+        return combined_output
+
+    def test_algodatastruct_list_summaries_use_real_lldb_values(self):
+        """Ensure ADS linked lists render summaries from the real headers."""
+
+        output = self._run_commands(
+            [
+                "frame variable ads_singly",
+                "frame variable ads_doubly",
+            ]
+        )
+
+        self.assertIn("ads_singly = size = 3", output)
+        self.assertIn("[10 -> 20 -> 30]", output)
+        self.assertIn("ads_doubly = size = 3", output)
+        self.assertIn("[40 <-> 50 <-> 60]", output)
+
+    def test_algodatastruct_tree_summaries_use_real_lldb_values(self):
+        """Ensure ADS tree families render summaries from real LLDB values."""
+
+        output = self._run_commands(
+            [
+                "frame variable ads_bst",
+                "frame variable ads_avl",
+                "frame variable ads_red_black",
+                "frame variable ads_complete",
+            ]
+        )
+
+        for variable in ("ads_bst", "ads_avl", "ads_red_black", "ads_complete"):
+            self.assertIn(f"{variable} = size = 3", output)
+        self.assertGreaterEqual(output.count("[2 -> 1 -> 3] (preorder)"), 4)
+
+    def test_algodatastruct_synthetic_children_use_real_lldb_values(self):
+        """Ensure ADS list/tree synthetic children expose real node values."""
+
+        output = self._run_commands(
+            [
+                (
+                    "script frame = lldb.debugger.GetSelectedTarget().GetProcess()."
+                    "GetSelectedThread().GetSelectedFrame(); "
+                    'list_value = frame.FindVariable("ads_singly").GetSyntheticValue(); '
+                    "list_child0 = list_value.GetChildAtIndex(0); "
+                    "list_child1 = list_value.GetChildAtIndex(1); "
+                    'tree_value = frame.FindVariable("ads_bst").GetSyntheticValue(); '
+                    "tree_child0 = tree_value.GetChildAtIndex(0); "
+                    "tree_child1 = tree_value.GetChildAtIndex(1); "
+                    'print("ADS_SYN_LIST", list_value.GetNumChildren(), '
+                    'list_child0.GetChildMemberWithName("data").GetValue(), '
+                    'list_child1.GetChildMemberWithName("data").GetValue()); '
+                    'print("ADS_SYN_TREE", tree_value.GetNumChildren(), '
+                    'tree_child0.GetChildMemberWithName("data").GetValue(), '
+                    'tree_child1.GetChildMemberWithName("data").GetValue())'
+                )
+            ]
+        )
+
+        self.assertIn("ADS_SYN_LIST 3 10 20", output)
+        self.assertIn("ADS_SYN_TREE 3 2 1", output)
+
+    def test_algodatastruct_formatter_explain_reports_plugin_adapter(self):
+        """Ensure diagnostics identify plugin adapter matches in real LLDB."""
+
+        output = self._run_commands(
+            [
+                "formatter_explain ads_singly",
+                "formatter_explain ads_bst",
+            ]
+        )
+
+        self.assertIn("Detected kind: linear", output)
+        self.assertIn("Detected kind: tree", output)
+        self.assertIn("plugin_adapter", output)
+        self.assertIn("Pretty_LLDB_AlgoDataStruct", output)
+        self.assertIn("container_head -> head_", output)
+        self.assertIn("container_root -> root_", output)
 
 
 if __name__ == "__main__":

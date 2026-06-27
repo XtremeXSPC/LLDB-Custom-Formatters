@@ -13,11 +13,12 @@ Version: 0.1.0
 from LLDB_Formatters.plugin_api import register_summary_binding, register_synthetic_binding
 
 LINEAR_CONTAINER_REGEX = (
-    r"^(?:(?:ads|AlgoDataStruct)::)?(?:SinglyLinkedList|DoublyLinkedList)<.*>$"
+    r"^(?:(?:ads|AlgoDataStruct)::(?:lists::)?)?"
+    r"(?:SinglyLinkedList|DoublyLinkedList)<.*>$"
 )
 
 TREE_CONTAINER_REGEX = (
-    r"^(?:(?:ads|AlgoDataStruct)::)?"
+    r"^(?:(?:ads|AlgoDataStruct)::(?:trees::)?)?"
     r"(?:BinarySearchTree|AVLTree|RedBlackTree|CompleteBinaryTree)<.*>$"
 )
 
