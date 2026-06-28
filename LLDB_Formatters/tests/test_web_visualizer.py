@@ -383,6 +383,107 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIsNotNone(html)
         self.assertIn('"kind": "cycle"', html)
 
+    def test_list_visualization_html_routes_through_schema_renderer(self):
+        """Ensure list HTML generation consumes a serialized schema payload."""
+
+        list_value = _make_list_with_cycle_and_prev()
+        extraction = extract_linear_structure(list_value)
+        renderer_payload = {
+            "nodes_data": [
+                {
+                    "id": "0x10",
+                    "label": "schema-list-node",
+                    "value": "schema-list-node",
+                    "address": "0x10",
+                    "index": 0,
+                }
+            ],
+            "edges_data": [],
+            "traversal_order": ["0x10"],
+            "list_size": 1,
+            "is_doubly_linked": False,
+            "cycle_detected": False,
+            "truncated": False,
+        }
+
+        with patch(
+            "LLDB_Formatters.web_visualizer.build_list_renderer_payload_from_schema",
+            return_value=renderer_payload,
+        ) as bridge:
+            html = generate_list_visualization_html(list_value, extracted_list=extraction)
+
+        self.assertIsNotNone(html)
+        schema_payload = bridge.call_args.args[0]
+        self.assertEqual(schema_payload["structure_kind"], "linear")
+        self.assertEqual(schema_payload["display_name"], "cycle_list")
+        self.assertIn("schema-list-node", html)
+
+    def test_tree_visualization_html_routes_through_schema_renderer(self):
+        """Ensure tree HTML generation consumes a serialized schema payload."""
+
+        renderer_payload = {
+            "nodes_data": [
+                {
+                    "id": "0x1200",
+                    "label": "schema-tree-node",
+                    "value": "schema-tree-node",
+                    "title": "schema-tree-node",
+                    "address": "0x1200",
+                    "depth": 0,
+                    "x": 0,
+                    "y": 0,
+                }
+            ],
+            "edges_data": [],
+            "root_address": "0x1200",
+            "tree_size": 1,
+            "child_mode": "binary",
+        }
+
+        with patch(
+            "LLDB_Formatters.web_visualizer.build_tree_renderer_payload_from_schema",
+            return_value=renderer_payload,
+        ) as bridge:
+            html = generate_tree_visualization_html(_make_tree(), traversal_name="inorder")
+
+        self.assertIsNotNone(html)
+        schema_payload = bridge.call_args.args[0]
+        self.assertEqual(schema_payload["structure_kind"], "tree")
+        self.assertEqual(schema_payload["metadata"]["root_address"], "0x1200")
+        self.assertIn(0x1200, bridge.call_args.kwargs["traversal_order"])
+        self.assertIn("schema-tree-node", html)
+
+    def test_graph_visualization_html_routes_through_schema_renderer(self):
+        """Ensure graph HTML generation consumes a serialized schema payload."""
+
+        renderer_payload = {
+            "nodes_data": [
+                {
+                    "id": "0x2100",
+                    "label": "schema-graph-node",
+                    "title": "schema-graph-node",
+                    "address": "0x2100",
+                }
+            ],
+            "edges_data": [],
+            "num_nodes": 1,
+            "num_edges": 0,
+            "directed": False,
+        }
+
+        with patch(
+            "LLDB_Formatters.web_visualizer.build_graph_renderer_payload_from_schema",
+            return_value=renderer_payload,
+        ) as bridge:
+            html = generate_graph_visualization_html(_make_graph(), directed=False)
+
+        self.assertIsNotNone(html)
+        schema_payload = bridge.call_args.args[0]
+        self.assertEqual(schema_payload["structure_kind"], "graph")
+        self.assertEqual(schema_payload["metadata"]["num_nodes"], 2)
+        self.assertFalse(bridge.call_args.kwargs["directed"])
+        self.assertIn("schema-graph-node", html)
+
     def test_list_visualization_html_supports_custom_extractor_models(self):
         """Ensure list HTML generation can consume plugin custom extractors."""
 

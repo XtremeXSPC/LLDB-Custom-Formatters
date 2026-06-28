@@ -31,10 +31,11 @@ from .extraction import (
     extract_supported_structure,
 )
 from .helpers import debug_print, g_config
-from .renderers import (
-    build_graph_renderer_payload,
-    build_list_renderer_payload,
-    build_tree_renderer_payload,
+from .schema_export import serialize_extracted_structure
+from .schema_renderers import (
+    build_graph_renderer_payload_from_schema,
+    build_list_renderer_payload_from_schema,
+    build_tree_renderer_payload_from_schema,
 )
 from .visualization_options import create_tree_traversal_strategy, parse_graph_render_mode
 
@@ -85,6 +86,16 @@ def _extract_visualization_structure(valobj, expected_type):
     return None
 
 
+def _schema_payload_for_visualizer(valobj, extraction):
+    """Serialize one extraction result with the selected variable metadata."""
+
+    return serialize_extracted_structure(
+        extraction,
+        type_name=valobj.GetTypeName(),
+        variable_name=valobj.GetName(),
+    )
+
+
 def _load_static_file(file_path):
     """Load one bundled static asset used by the HTML visualizer templates."""
 
@@ -132,7 +143,8 @@ def _build_visjs_data_for_list(valobj, extracted_list=None):
         return None
     if extracted_list.error_message or extracted_list.is_empty:
         return None
-    return build_list_renderer_payload(extracted_list)
+    schema_payload = _schema_payload_for_visualizer(valobj, extracted_list)
+    return build_list_renderer_payload_from_schema(schema_payload)
 
 
 def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
@@ -148,7 +160,8 @@ def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
         return None
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
-    return build_graph_renderer_payload(extracted_graph, directed=directed)
+    schema_payload = _schema_payload_for_visualizer(valobj, extracted_graph)
+    return build_graph_renderer_payload_from_schema(schema_payload, directed=directed)
 
 
 def _build_type_info_html(section_title, info):
@@ -266,8 +279,9 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
         )
         traversal_addresses = strategy.ordered_addresses(root_ptr)
 
-    tree_data = build_tree_renderer_payload(
-        extracted_tree,
+    schema_payload = _schema_payload_for_visualizer(valobj, extracted_tree)
+    tree_data = build_tree_renderer_payload_from_schema(
+        schema_payload,
         traversal_order=traversal_addresses,
     )
 
