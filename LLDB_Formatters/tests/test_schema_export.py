@@ -1,0 +1,143 @@
+# ============================================================================ #
+"""
+Unit tests for Pretty LLDB versioned schema export helpers.
+
+These tests pin the initial JSON-compatible contract for the existing linear,
+tree, and graph extraction models before HTML and editor clients consume it.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
+import json
+import unittest
+
+from LLDB_Formatters.extraction import (
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+    ExtractionDiagnostics,
+    GraphEdge,
+    GraphNode,
+    LinearNode,
+    TreeEdge,
+    TreeNode,
+)
+from LLDB_Formatters.schema_export import (
+    SCHEMA_VERSION,
+    schema_payload_to_json,
+    serialize_extracted_structure,
+)
+
+
+class TestSchemaExport(unittest.TestCase):
+    """Verify the versioned schema payload for current extraction models."""
+
+    def test_serializes_linear_structure(self):
+        """Ensure linked linear models produce a stable sequence payload."""
+
+        diagnostics = ExtractionDiagnostics("linear")
+        diagnostics.record_resolution("head", ["head", "first"], "head")
+        extraction = ExtractedLinearStructure(
+            diagnostics=diagnostics,
+            size=2,
+            head_field="head",
+            size_field="size",
+            next_field="next",
+            value_field="value",
+            nodes=[
+                LinearNode(address=0x10, value="10", next_address=0x20),
+                LinearNode(address=0x20, value="20", next_address=0),
+            ],
+        )
+
+        payload = serialize_extracted_structure(
+            extraction,
+            type_name="MyList<int>",
+            variable_name="my_list",
+        )
+
+        self.assertEqual(payload["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(payload["structure_kind"], "linear")
+        self.assertEqual(payload["type_name"], "MyList<int>")
+        self.assertEqual(payload["display_name"], "my_list")
+        self.assertEqual(payload["views"], ["sequence", "linked-list"])
+        self.assertEqual(payload["metadata"]["size"], 2)
+        self.assertEqual(payload["items"][0]["address"], "0x10")
+        self.assertEqual(payload["items"][0]["next_address"], "0x20")
+        self.assertEqual(payload["relationships"], [{"from": "0x10", "to": "0x20", "kind": "next"}])
+        self.assertEqual(payload["diagnostics"]["field_resolutions"][0]["matched"], "head")
+
+    def test_serializes_tree_structure(self):
+        """Ensure tree models preserve root, children, and edge relationships."""
+
+        extraction = ExtractedTreeStructure(
+            size=3,
+            root_field="root",
+            size_field="size",
+            value_field="value",
+            child_mode="binary",
+            root_address=0x20,
+            nodes=[
+                TreeNode(address=0x20, value="2", children=[0x10, 0x30], left_child=0x10, right_child=0x30),
+                TreeNode(address=0x10, value="1"),
+                TreeNode(address=0x30, value="3"),
+            ],
+            edges=[
+                TreeEdge(source=0x20, target=0x10),
+                TreeEdge(source=0x20, target=0x30),
+            ],
+        )
+
+        payload = serialize_extracted_structure(extraction, type_name="MyTree<int>")
+
+        self.assertEqual(payload["structure_kind"], "tree")
+        self.assertEqual(payload["views"], ["tree"])
+        self.assertEqual(payload["metadata"]["root_address"], "0x20")
+        self.assertEqual(payload["nodes"][0]["left_child"], "0x10")
+        self.assertEqual(payload["nodes"][0]["right_child"], "0x30")
+        self.assertEqual(payload["edges"][1]["to"], "0x30")
+
+    def test_serializes_graph_structure(self):
+        """Ensure graph models preserve vertices, edges, and adjacency metadata."""
+
+        extraction = ExtractedGraphStructure(
+            num_nodes=2,
+            num_edges=1,
+            nodes_field="nodes",
+            value_field="value",
+            neighbors_field="neighbors",
+            nodes=[
+                GraphNode(address=0x10, value="A", neighbors=[0x20]),
+                GraphNode(address=0x20, value="B", neighbors=[]),
+            ],
+            edges=[GraphEdge(source=0x10, target=0x20)],
+        )
+
+        payload = serialize_extracted_structure(extraction, type_name="MyGraph<int>")
+
+        self.assertEqual(payload["structure_kind"], "graph")
+        self.assertEqual(payload["views"], ["graph"])
+        self.assertEqual(payload["metadata"]["num_nodes"], 2)
+        self.assertEqual(payload["nodes"][0]["neighbors"], ["0x20"])
+        self.assertEqual(payload["edges"][0]["from"], "0x10")
+        self.assertEqual(payload["edges"][0]["to"], "0x20")
+
+    def test_json_output_is_deterministic(self):
+        """Ensure schema JSON can be compared in snapshot-style tests."""
+
+        extraction = ExtractedLinearStructure(
+            size=1,
+            nodes=[LinearNode(address=0x10, value="10")],
+        )
+        payload = serialize_extracted_structure(extraction)
+        json_text = schema_payload_to_json(payload)
+
+        decoded = json.loads(json_text)
+        self.assertEqual(decoded["schema_version"], SCHEMA_VERSION)
+        self.assertLess(json_text.index('"confidence"'), json_text.index('"diagnostics"'))
+
+
+if __name__ == "__main__":
+    unittest.main()

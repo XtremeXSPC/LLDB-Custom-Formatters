@@ -22,6 +22,7 @@ from . import (
     config,
     diagnostics,
     graph,
+    json_export,
     linear,
     plugin_api,
     plugin_loader,
@@ -35,6 +36,7 @@ __all__ = [
     "config",
     "diagnostics",
     "graph",
+    "json_export",
     "linear",
     "plugin_api",
     "plugin_loader",
@@ -74,6 +76,9 @@ def formatter_help_command(debugger, command, result, internal_dict):
 
   formatter_plugins
     - Shows plugin load results and registered plugin metadata.
+
+  formatter_export_json [{C_ARG}<variable> [file.json]{C_RST}] (alias: `fjson`)
+    - Emits a versioned JSON schema payload for supported structures.
 
 {C_CMD}Console Tree Printing:{C_RST}
   pptree [{C_ARG}<variable> [preorder|inorder|postorder]{C_RST}]
@@ -201,6 +206,7 @@ def __lldb_init_module(debugger, internal_dict):
         "formatter_config": "LLDB_Formatters.config.formatter_config_command",
         "formatter_explain": "LLDB_Formatters.diagnostics.formatter_explain_command",
         "formatter_plugins": "LLDB_Formatters.plugin_loader.formatter_plugins_command",
+        "formatter_export_json": "LLDB_Formatters.json_export.formatter_export_json_command",
         # Console Tree.
         "pptree": "LLDB_Formatters.tree.pptree_command",
         "pptree_preorder": "LLDB_Formatters.tree.pptree_preorder_command",
@@ -223,6 +229,7 @@ def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand("command alias fhelp formatter_help")
     debugger.HandleCommand("command alias fexplain formatter_explain")
     debugger.HandleCommand("command alias fplugins formatter_plugins")
+    debugger.HandleCommand("command alias fjson formatter_export_json")
     debugger.HandleCommand("command alias webt webtree")
     debugger.HandleCommand("command alias webg webgraph")
 

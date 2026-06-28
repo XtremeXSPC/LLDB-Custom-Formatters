@@ -14,6 +14,7 @@ Version: 0.5.0.dev0
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+import json
 
 import LLDB_Formatters as formatter_package
 from LLDB_Formatters import registry as registry_module
@@ -29,6 +30,7 @@ from LLDB_Formatters.extraction import (
     TreeNode,
 )
 from LLDB_Formatters.graph import export_graph_command
+from LLDB_Formatters.json_export import formatter_export_json_command
 from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.tree import export_tree_command, pptree_command, pptree_preorder_command
@@ -359,6 +361,7 @@ class TestCommandUX(unittest.TestCase):
         debugger = _make_debugger(target_valid=False)
         commands = [
             (formatter_explain_command, "formatter_explain my_tree"),
+            (formatter_export_json_command, "my_tree"),
             (pptree_command, "my_tree"),
             (pptree_preorder_command, "my_tree"),
             (export_tree_command, "my_tree tree.dot"),
@@ -378,6 +381,7 @@ class TestCommandUX(unittest.TestCase):
         debugger = _make_debugger(values={})
         commands = [
             (formatter_explain_command, "missing"),
+            (formatter_export_json_command, "missing"),
             (pptree_command, "missing"),
             (pptree_preorder_command, "missing"),
             (export_tree_command, "missing out.dot"),
@@ -407,6 +411,66 @@ class TestCommandUX(unittest.TestCase):
         self.assertIsNone(result.error)
         self.assertTrue(result.messages)
         self.assertIn("Formatter explanation for 'quoted tree'", result.messages[0])
+
+    def test_formatter_export_json_reports_usage_for_extra_arguments(self):
+        """Ensure formatter_export_json rejects unexpected extra arguments."""
+
+        result = MockResult()
+
+        formatter_export_json_command(_make_debugger(), "my_list out.json extra", result, {})
+
+        self.assertEqual(result.error, "Usage: formatter_export_json <variable> [file.json]")
+
+    def test_formatter_export_json_prints_schema_payload(self):
+        """Ensure formatter_export_json can emit JSON directly to the command result."""
+
+        node2 = MockSBValue(
+            children={"value": MockSBValue(20), "next": None},
+            type_name="MyListNode<int>",
+            address=0x20,
+        )
+        node1 = MockSBValue(
+            children={"value": MockSBValue(10), "next": node2},
+            type_name="MyListNode<int>",
+            address=0x10,
+        )
+        list_value = MockSBValue(
+            children={"head": node1, "size": MockSBValue(2)},
+            name="my_list",
+            type_name="MyLinkedList<int>",
+        )
+        debugger = _make_debugger(values={"my_list": list_value})
+        result = MockResult()
+
+        formatter_export_json_command(debugger, "my_list", result, {})
+
+        self.assertIsNone(result.error)
+        payload = json.loads(result.messages[0])
+        self.assertEqual(payload["schema_version"], "0.1.0")
+        self.assertEqual(payload["structure_kind"], "linear")
+        self.assertEqual(payload["display_name"], "my_list")
+        self.assertEqual([item["value"] for item in payload["items"]], ["10", "20"])
+
+    def test_formatter_export_json_writes_schema_payload_to_file(self):
+        """Ensure formatter_export_json writes JSON when an output path is provided."""
+
+        tree_value = MockSBValue(
+            children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
+            name="empty_tree",
+            type_name="MyBinaryTree<int>",
+        )
+        debugger = _make_debugger(values={"empty_tree": tree_value})
+        result = MockResult()
+
+        with tempfile.NamedTemporaryFile(suffix=".json") as tmp_file:
+            formatter_export_json_command(debugger, f"empty_tree {tmp_file.name}", result, {})
+            tmp_file.seek(0)
+            payload = json.loads(tmp_file.read().decode("utf-8"))
+
+        self.assertIsNone(result.error)
+        self.assertIn("Successfully exported JSON", result.messages[0])
+        self.assertEqual(payload["structure_kind"], "tree")
+        self.assertTrue(payload["metadata"]["is_empty"])
 
     def test_tree_commands_report_empty_tree_consistently(self):
         tree_value = MockSBValue(

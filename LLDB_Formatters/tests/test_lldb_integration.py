@@ -262,6 +262,16 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("node_right -> right", output)
         self.assertIn("Extracted nodes: 3", output)
 
+    def test_formatter_export_json_reports_real_linear_schema(self):
+        """Ensure formatter_export_json emits versioned schema in real LLDB."""
+
+        output = self._run_commands(["formatter_export_json my_list"])
+
+        self.assertIn('"schema_version": "0.1.0"', output)
+        self.assertIn('"structure_kind": "linear"', output)
+        self.assertIn('"display_name": "my_list"', output)
+        self.assertIn('"items"', output)
+
     def test_export_graph_command_creates_dot_output(self):
         """Ensure export_graph writes DOT output from a real LLDB session."""
 
