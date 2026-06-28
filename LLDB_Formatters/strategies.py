@@ -37,6 +37,7 @@ from .schema_adapters import (
     resolve_linear_node_schema,
     resolve_tree_node_schema,
 )
+from .traversal import BoundedTraversal
 
 
 class TraversalStrategy(ABC):
@@ -96,20 +97,18 @@ class LinearTraversalStrategy(TraversalStrategy):
             return ["Error: Could not determine node structure (val/next)"], {}
 
         values: List[str] = []
-        visited_addrs = set()
         current_ptr = root_ptr
-        truncated = False
+        traversal = BoundedTraversal(limit=max_items)
 
         while get_raw_pointer(current_ptr) != 0:
-            if len(values) >= max_items:
-                truncated = True
+            if not traversal.require_capacity():
                 break
 
             node_addr = get_raw_pointer(current_ptr)
-            if node_addr in visited_addrs:
+            visit = traversal.visit_address(node_addr)
+            if visit.repeated:
                 values.append(SUMMARY_CYCLE_MARKER)
                 break
-            visited_addrs.add(node_addr)
 
             node_struct = _safe_get_node_from_pointer(current_ptr)
             if not node_struct or not node_struct.IsValid():
@@ -117,11 +116,12 @@ class LinearTraversalStrategy(TraversalStrategy):
 
             value_child = get_resolved_child(node_struct, value_name)
             values.append(get_value_summary(value_child))
+            traversal.consume()
 
             current_ptr = get_resolved_child(node_struct, next_ptr_name)
 
         metadata: Dict[str, Any] = {
-            "truncated": truncated,
+            "truncated": traversal.truncated,
             "doubly_linked": is_doubly_linked,
         }
         return values, metadata
@@ -217,20 +217,19 @@ def _run_tree_traversal(
     """Run one iterative tree traversal and return ordered output plus metadata."""
 
     results: List[object] = []
-    visited_addrs = set()
+    traversal = BoundedTraversal(limit=max_items)
     depth_limited = False
-    limit_reached = False
     stack = [("enter", root_ptr, 0, 0, None)]
     max_depth = g_config.tree_max_depth
 
     while stack:
-        if _result_limit_reached(results, max_items):
-            limit_reached = True
+        if not traversal.require_capacity():
             break
 
         state, node_ptr, depth, node_addr, value_summary = stack.pop()
         if state == "visit":
             results.append(node_addr if collect_addresses else value_summary)
+            traversal.consume()
             continue
 
         if not node_ptr or get_raw_pointer(node_ptr) == 0:
@@ -240,11 +239,12 @@ def _run_tree_traversal(
             continue
 
         node_addr = get_raw_pointer(node_ptr)
-        if node_addr in visited_addrs:
+        visit = traversal.visit_address(node_addr)
+        if visit.repeated:
             if include_cycle_markers and not _result_limit_reached(results, max_items):
                 results.append(SUMMARY_CYCLE_MARKER)
+                traversal.consume()
             continue
-        visited_addrs.add(node_addr)
 
         payload = _resolve_tree_visit_payload(node_ptr)
         if payload is None:
@@ -254,7 +254,7 @@ def _run_tree_traversal(
             stack.append(frame)
 
     metadata: Dict[str, Any] = {
-        "truncated": limit_reached or depth_limited,
+        "truncated": traversal.truncated or depth_limited,
         "depth_limited": depth_limited,
     }
     return results, metadata

@@ -36,6 +36,7 @@ from .schema_adapters import (
     resolve_tree_container_schema,
     resolve_tree_node_schema,
 )
+from .traversal import BoundedTraversal
 
 
 @dataclass
@@ -592,12 +593,12 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
         )
         return extraction
 
-    visited_addrs = set()
     current_ptr = container_schema.head_ptr
     traversal_limit = max_items if max_items is not None else 10000
+    traversal = BoundedTraversal(limit=traversal_limit)
 
     while get_raw_pointer(current_ptr) != 0:
-        if len(extraction.nodes) >= traversal_limit:
+        if not traversal.require_capacity():
             extraction.truncated = True
             diagnostics.warn(
                 "truncated",
@@ -606,14 +607,14 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
             break
 
         node_addr = get_raw_pointer(current_ptr)
-        if node_addr in visited_addrs:
+        visit = traversal.visit_address(node_addr)
+        if visit.repeated:
             extraction.cycle_detected = True
             diagnostics.warn(
                 "cycle_detected",
                 f"Detected a cycle at node address 0x{node_addr:x}.",
             )
             break
-        visited_addrs.add(node_addr)
 
         node_struct = _safe_get_node_from_pointer(
             current_ptr,
@@ -636,6 +637,7 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
                 next_address=get_raw_pointer(next_child),
             )
         )
+        traversal.consume()
 
         if not next_child:
             diagnostics.warn(
@@ -679,14 +681,14 @@ def extract_tree_structure(
         extraction.is_empty = True
         return extraction
 
-    visited_addrs = set()
     max_depth = g_config.tree_max_depth
     node_limit = max_nodes if max_nodes is not None else None
+    traversal = BoundedTraversal(limit=node_limit)
     depth_limit_warned = False
     stack = [(extraction.root_ptr, 0)]
 
     while stack:
-        if node_limit is not None and len(extraction.nodes) >= node_limit:
+        if not traversal.require_capacity():
             extraction.truncated = True
             diagnostics.warn(
                 "truncated",
@@ -708,13 +710,13 @@ def extract_tree_structure(
                 depth_limit_warned = True
             continue
 
-        if node_addr in visited_addrs:
+        visit = traversal.visit_address(node_addr)
+        if visit.repeated:
             diagnostics.warn(
                 "cycle_detected",
                 f"Detected a cycle at tree node address 0x{node_addr:x}.",
             )
             continue
-        visited_addrs.add(node_addr)
 
         node_struct = _safe_get_node_from_pointer(
             node_ptr,
@@ -773,6 +775,7 @@ def extract_tree_structure(
                 right_child=right_child_addr,
             )
         )
+        traversal.consume()
 
         for child_item in reversed(next_children):
             stack.append(child_item)
@@ -816,6 +819,7 @@ def extract_graph_structure(
 
     node_map: Dict[int, GraphNode] = {}
     edge_set = set()
+    traversal = BoundedTraversal(limit=max_nodes)
     for index, node_entry in enumerate(_iter_container_entries_for_extraction(nodes_container)):
         node = _safe_get_node_from_pointer(
             node_entry,
@@ -839,7 +843,7 @@ def extract_graph_structure(
             )
             continue
 
-        if max_nodes is not None and node_addr not in node_map and len(node_map) >= max_nodes:
+        if node_addr not in node_map and not traversal.require_capacity():
             extraction.truncated = True
             diagnostics.warn(
                 "truncated",
@@ -858,6 +862,7 @@ def extract_graph_structure(
                 address=node_addr,
                 value=get_value_summary(get_resolved_child(node, node_schema.value_field)),
             )
+            traversal.consume()
 
         neighbors = get_resolved_child(node, node_schema.neighbors_field)
         if neighbors and neighbors.IsValid():
