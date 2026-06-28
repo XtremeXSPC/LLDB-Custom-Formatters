@@ -90,6 +90,7 @@ class TestDiagnostics(unittest.TestCase):
         self.assertIn("container_head -> head", rendered)
         self.assertIn("node_next -> next", rendered)
         self.assertIn("Extracted nodes: 2", rendered)
+        self.assertIn("adapter_confidence", rendered)
 
     def test_tree_summary_appends_diagnostics_when_enabled(self):
         """Ensure tree summaries append extraction diagnostics when enabled."""

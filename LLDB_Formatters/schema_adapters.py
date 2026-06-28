@@ -19,6 +19,7 @@ from typing import Dict, Optional, Tuple
 from .abi_layouts import iter_container_values
 from .helpers import get_child_member_by_names, type_has_field
 from .pointers import get_nonsynthetic_value, get_raw_pointer
+from .probes import AdapterProbeResult, ProbeContext
 
 COMMON_VALUE_FIELDS = (
     "value",
@@ -423,7 +424,7 @@ def _resolve_type_field(type_obj, candidates: Tuple[str, ...]) -> Optional[str]:
     return None
 
 
-def _select_value_adapter(value, adapters):
+def _select_value_adapter(value, adapters, probe_context=None):
     """
     Choose the best adapter for a concrete LLDB value instance.
 
@@ -431,47 +432,34 @@ def _select_value_adapter(value, adapters):
     total number of semantic roles they can satisfy from the current value.
     """
 
+    probe_context = probe_context or ProbeContext()
     base_value = get_nonsynthetic_value(value)
     type_name = ""
     if base_value and base_value.IsValid():
         type_name = base_value.GetTypeName() or ""
 
-    best = None
     for adapter in adapters:
         matched_fields = {}
         matched_children = {}
-        matched_roles = 0
-        required_matches = 0
         for role, candidates in adapter.roles.items():
             matched_field, matched_child = _resolve_child_or_field(base_value, candidates)
             matched_fields[role] = matched_field
             matched_children[role] = matched_child
-            if matched_field:
-                matched_roles += 1
-                if role in adapter.required_roles:
-                    required_matches += 1
-        required_ok = required_matches == len(adapter.required_roles)
-        score = (
-            1 if required_ok else 0,
-            1 if _type_name_matches(type_name, adapter.type_name_patterns) else 0,
-            required_matches,
-            matched_roles,
+        result = AdapterProbeResult.from_adapter(
+            adapter,
+            matched_fields,
+            matched_children,
+            _type_name_matches(type_name, adapter.type_name_patterns),
         )
-        if best is None or score > best["score"]:
-            best = {
-                "adapter": adapter,
-                "matched_fields": matched_fields,
-                "matched_children": matched_children,
-                "score": score,
-                "required_ok": required_ok,
-                "matched_roles": matched_roles,
-            }
-    if not best or not best["required_ok"] or best["matched_roles"] == 0:
+        probe_context.record_adapter_result(result)
+
+    best = probe_context.best_adapter_result()
+    if not best or not best.is_accepted:
         return None
-    return best
+    return best.to_adapter_match()
 
 
-def _select_type_adapter(value_or_type, adapters):
+def _select_type_adapter(value_or_type, adapters, probe_context=None):
     """
     Choose the best adapter using type metadata only.
 
@@ -479,41 +467,29 @@ def _select_type_adapter(value_or_type, adapters):
     names before it has a stable concrete child value for every semantic role.
     """
 
+    probe_context = probe_context or ProbeContext()
     type_obj = value_or_type.GetType() if hasattr(value_or_type, "GetType") else value_or_type
     type_name = ""
     if hasattr(value_or_type, "GetTypeName"):
         type_name = value_or_type.GetTypeName() or ""
 
-    best = None
     for adapter in adapters:
         matched_fields = {}
-        matched_roles = 0
-        required_matches = 0
         for role, candidates in adapter.roles.items():
             matched_field = _resolve_type_field(type_obj, candidates)
             matched_fields[role] = matched_field
-            if matched_field:
-                matched_roles += 1
-                if role in adapter.required_roles:
-                    required_matches += 1
-        required_ok = required_matches == len(adapter.required_roles)
-        score = (
-            1 if required_ok else 0,
-            1 if _type_name_matches(type_name, adapter.type_name_patterns) else 0,
-            required_matches,
-            matched_roles,
+        result = AdapterProbeResult.from_adapter(
+            adapter,
+            matched_fields,
+            {},
+            _type_name_matches(type_name, adapter.type_name_patterns),
         )
-        if best is None or score > best["score"]:
-            best = {
-                "adapter": adapter,
-                "matched_fields": matched_fields,
-                "score": score,
-                "required_ok": required_ok,
-                "matched_roles": matched_roles,
-            }
-    if not best or not best["required_ok"] or best["matched_roles"] == 0:
+        probe_context.record_adapter_result(result)
+
+    best = probe_context.best_adapter_result()
+    if not best or not best.is_accepted:
         return None
-    return best
+    return best.to_adapter_match()
 
 
 def _select_node_adapter(value_or_type, adapters):
@@ -543,10 +519,13 @@ def _empty_adapter_match():
         "matched_fields": {},
         "matched_children": {},
         "score": (0, 0, 0, 0),
+        "confidence": "none",
+        "facts": (),
+        "probe_result": None,
     }
 
 
-def _record_resolutions(diagnostics, adapter, matched_fields, role_names):
+def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_result=None):
     """Forward adapter field matches to the shared diagnostics collector."""
 
     if diagnostics is None or adapter is None:
@@ -556,6 +535,12 @@ def _record_resolutions(diagnostics, adapter, matched_fields, role_names):
         diagnostics.note(
             "plugin_adapter",
             f"Matched adapter '{adapter.name}' from plugin '{adapter.source_plugin}'.",
+        )
+
+    if probe_result is not None and hasattr(diagnostics, "note"):
+        diagnostics.note(
+            "adapter_confidence",
+            f"Matched adapter '{adapter.name}' with {probe_result.confidence.value} confidence.",
         )
 
     for role, candidates in adapter.roles.items():
@@ -576,6 +561,7 @@ def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerS
         adapter,
         match["matched_fields"],
         {"head": "container_head", "size": "container_size"},
+        match.get("probe_result"),
     )
     return LinearContainerSchema(
         adapter_name=adapter.name if adapter else None,
@@ -596,6 +582,7 @@ def resolve_linear_node_schema(value_or_type, diagnostics=None) -> LinearNodeSch
         adapter,
         match["matched_fields"],
         {"value": "node_value", "next": "node_next", "prev": "node_prev"},
+        match.get("probe_result"),
     )
     return LinearNodeSchema(
         adapter_name=adapter.name if adapter else None,
@@ -615,6 +602,7 @@ def resolve_tree_container_schema(value, diagnostics=None) -> TreeContainerSchem
         adapter,
         match["matched_fields"],
         {"root": "container_root", "size": "container_size"},
+        match.get("probe_result"),
     )
     return TreeContainerSchema(
         adapter_name=adapter.name if adapter else None,
@@ -640,6 +628,7 @@ def resolve_tree_node_schema(value_or_type, diagnostics=None) -> TreeNodeSchema:
             "right": "node_right",
             "children": "node_children",
         },
+        match.get("probe_result"),
     )
     return TreeNodeSchema(
         adapter_name=adapter.name if adapter else None,
@@ -664,6 +653,7 @@ def resolve_graph_container_schema(value, diagnostics=None) -> GraphContainerSch
             "node_count": "container_node_count",
             "edge_count": "container_edge_count",
         },
+        match.get("probe_result"),
     )
     return GraphContainerSchema(
         adapter_name=adapter.name if adapter else None,
@@ -686,6 +676,7 @@ def resolve_graph_node_schema(value_or_type, diagnostics=None) -> GraphNodeSchem
         adapter,
         match["matched_fields"],
         {"value": "node_value", "neighbors": "node_neighbors"},
+        match.get("probe_result"),
     )
     return GraphNodeSchema(
         adapter_name=adapter.name if adapter else None,
