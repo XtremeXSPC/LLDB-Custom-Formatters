@@ -456,6 +456,7 @@ class TestCommandUX(unittest.TestCase):
 
         rendered = "\n".join(result.messages)
         self.assertNotIn("\x1b[", rendered)
+        self.assertIn("formatter_plugins", rendered)
 
     def test_export_graph_reports_empty_graph_consistently(self):
         graph_value = MockSBValue(

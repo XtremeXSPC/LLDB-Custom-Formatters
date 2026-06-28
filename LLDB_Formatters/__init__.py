@@ -18,7 +18,17 @@ except ImportError:
 
 # Import all modules that contain registered formatters or commands.
 # This ensures that the decorators are run and the registry is populated.
-from . import config, diagnostics, graph, linear, plugin_api, registry, tree, web_visualizer
+from . import (
+    config,
+    diagnostics,
+    graph,
+    linear,
+    plugin_api,
+    plugin_loader,
+    registry,
+    tree,
+    web_visualizer,
+)
 from .helpers import Colors, should_use_colors
 
 __all__ = [
@@ -27,6 +37,7 @@ __all__ = [
     "graph",
     "linear",
     "plugin_api",
+    "plugin_loader",
     "registry",
     "tree",
     "web_visualizer",
@@ -60,6 +71,9 @@ def formatter_help_command(debugger, command, result, internal_dict):
 
   formatter_explain [{C_ARG}<variable>{C_RST}] (alias: `fexplain`)
     - Shows how the formatter recognized the structure and which fields matched.
+
+  formatter_plugins
+    - Shows plugin load results and registered plugin metadata.
 
 {C_CMD}Console Tree Printing:{C_RST}
   pptree [{C_ARG}<variable> [preorder|inorder|postorder]{C_RST}]
@@ -111,6 +125,19 @@ def _iter_formatter_registry_in_load_order():
     return sorted(registry.FORMATTER_REGISTRY, key=_formatter_load_order_key)
 
 
+def _register_bundled_plugins():
+    """
+    Import and register bundled plugins before formatter attachment.
+
+    Registration must run before the formatter registry loop so plugin type
+    bindings and custom extractors are visible during attachment. The plugin
+    loader records every outcome for `formatter_plugins`.
+    """
+
+    for load_result in plugin_loader.load_registered_plugins():
+        print(f"  - Plugin {load_result.console_line()}")
+
+
 # ------------------------ LLDB MODULE INITIALIZATION ------------------------ #
 def __lldb_init_module(debugger, internal_dict):
     """
@@ -138,6 +165,11 @@ def __lldb_init_module(debugger, internal_dict):
     if not category.IsValid():
         category = debugger.CreateCategory(category_name)
     category.SetEnabled(True)
+
+    # --------------- PLUGIN LOADING ---------------- #
+    # Register optional bundled plugins before attaching formatters so their
+    # type bindings and custom extractors are available to the loop below.
+    _register_bundled_plugins()
 
     # ------- DYNAMIC FORMATTER REGISTRATION -------- #
     # Iterate over the registry populated by the @register decorators.
@@ -168,6 +200,7 @@ def __lldb_init_module(debugger, internal_dict):
         "formatter_help": "LLDB_Formatters.formatter_help_command",
         "formatter_config": "LLDB_Formatters.config.formatter_config_command",
         "formatter_explain": "LLDB_Formatters.diagnostics.formatter_explain_command",
+        "formatter_plugins": "LLDB_Formatters.plugin_loader.formatter_plugins_command",
         # Console Tree.
         "pptree": "LLDB_Formatters.tree.pptree_command",
         "pptree_preorder": "LLDB_Formatters.tree.pptree_preorder_command",
@@ -189,6 +222,7 @@ def __lldb_init_module(debugger, internal_dict):
     # --------------- COMMAND ALIASES --------------- #
     debugger.HandleCommand("command alias fhelp formatter_help")
     debugger.HandleCommand("command alias fexplain formatter_explain")
+    debugger.HandleCommand("command alias fplugins formatter_plugins")
     debugger.HandleCommand("command alias webt webtree")
     debugger.HandleCommand("command alias webg webgraph")
 

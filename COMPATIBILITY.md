@@ -12,7 +12,7 @@ line. Only environments with direct validation should be marked as `Supported`.
 ## Development Line
 
 - Package version: `0.5.0.dev0`
-- Last updated: March 13, 2026
+- Last updated: June 28, 2026
 
 ## Validated Environments
 
@@ -31,6 +31,9 @@ line. Only environments with direct validation should be marked as `Supported`.
 ## Compatibility Notes
 
 - Support claims are intentionally conservative and tied to direct evidence.
+- The `New-LLDB-Core` refactor line keeps LLDB importer compatibility as the
+  runtime gate. Raising the Python floor requires a validated LLDB runtime that
+  can import the formatter package directly.
 - Formatter output remains pre-1.0 and may still evolve between minor releases.
 - Environments should only be promoted from `Partial` or `Planned` after a
   repeatable automated run exists.
