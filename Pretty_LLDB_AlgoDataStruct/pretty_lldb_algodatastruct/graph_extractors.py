@@ -13,33 +13,23 @@ Version: 0.1.0
 # ============================================================================ #
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 from LLDB_Formatters.plugin_api import (
     ExtractedGraphStructure,
     ExtractionDiagnostics,
     GraphEdge,
     GraphNode,
-    dereference_pointer_like,
     get_child_member_by_names,
-    get_raw_pointer,
     get_value_summary,
     register_structure_extractor,
 )
+
+from .array_probes import snapshot_array_storage
 
 GRAPH_ADJACENCY_LIST_TOKEN = "GraphAdjacencyList"
 GRAPH_ADJACENCY_MATRIX_TOKEN = "GraphAdjacencyMatrix"
 DEFAULT_GRAPH_NODE_LIMIT = 256
 DEFAULT_MATRIX_CELL_LIMIT = 65536
-
-
-@dataclass(frozen=True)
-class DynamicArraySnapshot:
-    """Materialized view of an ADS DynamicArray-like value."""
-
-    values: Tuple[object, ...]
-    declared_size: Optional[int] = None
-    truncated: bool = False
 
 
 @dataclass(frozen=True)
@@ -131,131 +121,10 @@ def _safe_object_address(value, fallback):
     return fallback
 
 
-def _safe_child_at_index(value, index):
-    """Return one visible child by index when LLDB exposes it."""
-
-    try:
-        child = value.GetChildAtIndex(index)
-    except Exception:
-        child = None
-    return child if _safe_is_valid(child) else None
-
-
-def _safe_child_count(value):
-    """Return the visible child count exposed by LLDB or zero."""
-
-    try:
-        return value.GetNumChildren()
-    except Exception:
-        return 0
-
-
-def _visible_children(value, max_items=None):
-    """Yield valid children from values that expose indexed child access."""
-
-    child_count = _safe_child_count(value)
-    if max_items is not None:
-        child_count = min(child_count, max_items)
-    for index in range(child_count):
-        child = _safe_child_at_index(value, index)
-        if child is not None:
-            yield child
-
-
-def _pointer_element_type(pointer_value, pointee_value):
-    """Return the element type represented by an ADS storage pointer."""
-
-    if _safe_is_valid(pointee_value):
-        try:
-            return pointee_value.GetType()
-        except Exception:
-            pass
-    try:
-        pointer_type = pointer_value.GetType()
-    except Exception:
-        pointer_type = None
-    if pointer_type is not None:
-        try:
-            if pointer_type.IsPointerType():
-                return pointer_type.GetPointeeType()
-        except Exception:
-            pass
-    return None
-
-
-def _materialize_addressed_elements(container, data_pointer, size, max_items=None):
-    """Yield DynamicArray elements by walking the resolved contiguous storage."""
-
-    base_address = get_raw_pointer(data_pointer)
-    if not base_address:
-        return ()
-
-    first_value = dereference_pointer_like(data_pointer)
-    element_type = _pointer_element_type(data_pointer, first_value)
-    if element_type is None:
-        return ()
-
-    try:
-        element_size = element_type.GetByteSize()
-    except Exception:
-        element_size = 0
-    if element_size <= 0:
-        return ()
-
-    element_count = min(size, max_items) if max_items is not None else size
-    values = []
-    for index in range(element_count):
-        try:
-            value = container.CreateValueFromAddress(
-                f"[{index}]",
-                base_address + (index * element_size),
-                element_type,
-            )
-        except Exception:
-            value = None
-        if _safe_is_valid(value):
-            values.append(value)
-    return tuple(values)
-
-
-def _dynamic_array_snapshot(value, *, max_items=None):
-    """Return values stored by an ADS DynamicArray or a visible mock container."""
-
-    size_member = get_child_member_by_names(value, ("size_", "size"))
-    declared_size = _safe_unsigned(size_member, default=None) if size_member else None
-    child_limit = max_items if max_items is not None else declared_size
-
-    data_member = get_child_member_by_names(value, ("data_", "data"))
-    if data_member and declared_size is not None:
-        values = _materialize_addressed_elements(
-            value,
-            data_member,
-            declared_size,
-            max_items=max_items,
-        )
-        if values:
-            return DynamicArraySnapshot(
-                values=values,
-                declared_size=declared_size,
-                truncated=max_items is not None and declared_size > max_items,
-            )
-
-    visible_declared_size = declared_size
-    if visible_declared_size is None:
-        visible_declared_size = _safe_child_count(value)
-    visible_values = tuple(_visible_children(value, max_items=child_limit))
-    visible_size = visible_declared_size if visible_declared_size is not None else len(visible_values)
-    return DynamicArraySnapshot(
-        values=visible_values,
-        declared_size=visible_size,
-        truncated=max_items is not None and visible_size > max_items,
-    )
-
-
 def _vertex_records(vertices_value, max_items):
     """Return ADS vertices with deterministic normalized addresses."""
 
-    snapshot = _dynamic_array_snapshot(vertices_value, max_items=max_items)
+    snapshot = snapshot_array_storage(vertices_value, max_items=max_items)
     records = []
     for index, vertex in enumerate(snapshot.values):
         records.append(
@@ -392,7 +261,7 @@ def _extract_adjacency_list(graph_value, max_items=None):
         adjacency = get_child_member_by_names(record.value, ("adjacency", "adjacency_"))
         if not adjacency:
             continue
-        adjacency_snapshot = _dynamic_array_snapshot(adjacency)
+        adjacency_snapshot = snapshot_array_storage(adjacency)
         for edge in adjacency_snapshot.values:
             if _record_edge(
                 nodes_by_address,
@@ -453,14 +322,14 @@ def _extract_adjacency_matrix(graph_value, max_items=None):
 
     nodes_by_address = {node.address: node for node in extraction.nodes}
     vertex_addresses = tuple(record.address for record in records)
-    matrix_snapshot = _dynamic_array_snapshot(matrix_value, max_items=len(records))
+    matrix_snapshot = snapshot_array_storage(matrix_value, max_items=len(records))
     edge_keys = set()
     actual_arcs = 0
     visited_cells = 0
     for row_index, row in enumerate(matrix_snapshot.values):
         if row_index >= len(records):
             break
-        row_snapshot = _dynamic_array_snapshot(row, max_items=len(records))
+        row_snapshot = snapshot_array_storage(row, max_items=len(records))
         for column_index, cell in enumerate(row_snapshot.values):
             visited_cells += 1
             if visited_cells > DEFAULT_MATRIX_CELL_LIMIT:
