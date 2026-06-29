@@ -17,8 +17,8 @@ from .extraction import (
     ExtractedLinearStructure,
     ExtractedTreeStructure,
     detect_structure_kind,
-    extract_supported_structure,
 )
+from .structure_models import extract_structure_model
 
 
 def _append_resolution_lines(lines, extraction):
@@ -127,7 +127,8 @@ def formatter_explain_command(debugger, command, result, internal_dict):
         )
         return
 
-    _, extraction = extract_supported_structure(valobj, structure_kind=structure_kind)
+    model = extract_structure_model(valobj, structure_kind=structure_kind)
+    extraction = model.extraction
     if extraction is None:
         result.SetError(
             f"Could not run extractor for detected structure kind '{structure_kind}'."

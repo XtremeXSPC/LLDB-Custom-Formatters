@@ -18,9 +18,9 @@ from .command_helpers import (
     set_usage_error,
     unsupported_layout_message,
 )
-from .extraction import extract_supported_structure
 from .helpers import g_config
 from .schema_export import schema_payload_to_json, serialize_extracted_structure
+from .structure_models import extract_structure_model
 
 
 def _safe_type_name(valobj):
@@ -54,10 +54,12 @@ def formatter_export_json_command(debugger, command, result, internal_dict):
     if not valobj:
         return
 
-    structure_kind, extraction = extract_supported_structure(
+    model = extract_structure_model(
         valobj,
         max_items=g_config.visualization_max_nodes,
     )
+    structure_kind = model.detected_kind
+    extraction = model.extraction
     if extraction is None:
         result.SetError(unsupported_layout_message(structure_kind or "structure"))
         return

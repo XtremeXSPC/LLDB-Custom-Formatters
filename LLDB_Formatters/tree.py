@@ -23,7 +23,6 @@ from .command_helpers import (
 )
 from .extraction import (
     ExtractedTreeStructure,
-    extract_supported_structure,
     extract_tree_structure,
 )
 from .helpers import (
@@ -51,6 +50,7 @@ from .schema_adapters import (
     resolve_tree_node_schema,
 )
 from .strategies import InOrderTreeStrategy, PostOrderTreeStrategy, PreOrderTreeStrategy
+from .structure_models import extract_structure_model
 from .summary_contract import append_incomplete_marker, unsupported_layout_summary
 from .synthetic_support import create_synthetic_child, parse_synthetic_child_index
 from .visualization_options import create_tree_traversal_strategy
@@ -342,8 +342,9 @@ def _render_preorder_extracted_tree_lines(extraction, result):
 def _render_pptree(tree_val, result, order):
     """Render one tree using the requested traversal mode."""
 
-    _, extraction = extract_supported_structure(tree_val)
-    if not isinstance(extraction, ExtractedTreeStructure):
+    model = extract_structure_model(tree_val, expected_type=ExtractedTreeStructure)
+    extraction = model.extraction
+    if extraction is None:
         result.SetError(unsupported_layout_message("tree"))
         return
     if extraction.error_message:
@@ -505,8 +506,9 @@ def export_tree_command(debugger, command, result, internal_dict):
     if not tree_val:
         return
 
-    _, extraction = extract_supported_structure(tree_val)
-    if not isinstance(extraction, ExtractedTreeStructure):
+    model = extract_structure_model(tree_val, expected_type=ExtractedTreeStructure)
+    extraction = model.extraction
+    if extraction is None:
         result.SetError(unsupported_layout_message("tree"))
         return
     if extraction.error_message:

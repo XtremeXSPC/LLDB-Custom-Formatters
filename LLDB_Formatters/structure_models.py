@@ -1,0 +1,132 @@
+# ============================================================================ #
+"""
+Shared dispatch helpers for normalized Pretty LLDB structure models.
+
+This module keeps extraction-model identification, expected-family validation,
+and summary dispatch in one place so commands, plugins, diagnostics, and future
+editor integrations do not need to duplicate `isinstance` ladders.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
+from dataclasses import dataclass
+from typing import TypeAlias
+
+from .extraction import (
+    ExtractedGraphStructure,
+    ExtractedLinearStructure,
+    ExtractedTreeStructure,
+    extract_supported_structure,
+)
+from .summary_contract import unsupported_layout_summary
+
+SupportedExtraction: TypeAlias = (
+    ExtractedLinearStructure | ExtractedTreeStructure | ExtractedGraphStructure
+)
+ExtractionType: TypeAlias = type[SupportedExtraction]
+
+_MODEL_KIND_BY_TYPE: tuple[tuple[ExtractionType, str], ...] = (
+    (ExtractedLinearStructure, "linear"),
+    (ExtractedTreeStructure, "tree"),
+    (ExtractedGraphStructure, "graph"),
+)
+
+
+@dataclass(frozen=True)
+class StructureModel:
+    """Represent one detected normalized structure model."""
+
+    detected_kind: str | None
+    model_kind: str | None
+    extraction: SupportedExtraction | None
+
+    @property
+    def is_supported(self) -> bool:
+        """Return whether extraction produced a known normalized model."""
+
+        return self.extraction is not None and self.model_kind is not None
+
+    @property
+    def unsupported_kind(self) -> str:
+        """Return the best user-facing kind name for unsupported-layout errors."""
+
+        return self.model_kind or self.detected_kind or "structure"
+
+
+def model_kind_for_extraction(extraction) -> str | None:
+    """Return the normalized model family for one extraction object."""
+
+    for model_type, model_kind in _MODEL_KIND_BY_TYPE:
+        if isinstance(extraction, model_type):
+            return model_kind
+    return None
+
+
+def matches_expected_model(extraction, expected_type: ExtractionType | None) -> bool:
+    """Return whether extraction satisfies an optional expected model family."""
+
+    if extraction is None:
+        return False
+    if expected_type is None:
+        return model_kind_for_extraction(extraction) is not None
+    return isinstance(extraction, expected_type)
+
+
+def extract_structure_model(
+    valobj,
+    *,
+    max_items: int | None = None,
+    structure_kind: str | None = None,
+    expected_type: ExtractionType | None = None,
+) -> StructureModel:
+    """Extract one supported structure and wrap it in the shared model contract."""
+
+    detected_kind, extraction = extract_supported_structure(
+        valobj,
+        max_items=max_items,
+        structure_kind=structure_kind,
+    )
+    model_kind = model_kind_for_extraction(extraction)
+    if not matches_expected_model(extraction, expected_type):
+        extraction = None
+        model_kind = None
+    return StructureModel(
+        detected_kind=detected_kind,
+        model_kind=model_kind,
+        extraction=extraction,
+    )
+
+
+def format_summary_from_model(model: StructureModel) -> str:
+    """Dispatch one normalized extraction model through the core summary policy."""
+
+    if not model.is_supported:
+        return unsupported_layout_summary(model.unsupported_kind)
+
+    if isinstance(model.extraction, ExtractedLinearStructure):
+        from .linear import format_linear_summary_from_extraction
+
+        return format_linear_summary_from_extraction(model.extraction)
+    if isinstance(model.extraction, ExtractedTreeStructure):
+        from .tree import format_tree_summary_from_extraction
+
+        return format_tree_summary_from_extraction(model.extraction)
+    if isinstance(model.extraction, ExtractedGraphStructure):
+        from .graph import format_graph_container_summary_from_extraction
+
+        return format_graph_container_summary_from_extraction(model.extraction)
+
+    return unsupported_layout_summary(model.unsupported_kind)
+
+
+__all__ = [
+    "ExtractionType",
+    "StructureModel",
+    "SupportedExtraction",
+    "extract_structure_model",
+    "format_summary_from_model",
+    "matches_expected_model",
+    "model_kind_for_extraction",
+]

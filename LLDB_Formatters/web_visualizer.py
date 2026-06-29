@@ -28,7 +28,6 @@ from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
-    extract_supported_structure,
 )
 from .helpers import debug_print, g_config, get_raw_pointer
 from .model_traversal import traverse_extracted_tree_addresses
@@ -38,6 +37,7 @@ from .schema_renderers import (
     build_list_renderer_payload_from_schema,
     build_tree_renderer_payload_from_schema,
 )
+from .structure_models import extract_structure_model
 from .visualization_options import create_tree_traversal_strategy, parse_graph_render_mode
 
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
@@ -78,13 +78,12 @@ def _visualization_node_limit():
 def _extract_visualization_structure(valobj, expected_type):
     """Extract a supported structure and ensure it matches one renderer family."""
 
-    _, extraction = extract_supported_structure(
+    model = extract_structure_model(
         valobj,
         max_items=_visualization_node_limit(),
+        expected_type=expected_type,
     )
-    if isinstance(extraction, expected_type):
-        return extraction
-    return None
+    return model.extraction
 
 
 def _schema_payload_for_visualizer(valobj, extraction):

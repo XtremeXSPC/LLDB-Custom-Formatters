@@ -20,7 +20,6 @@ from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
-    extract_supported_structure,
     ExtractionDiagnostics,
     GraphEdge,
     GraphNode,
@@ -41,7 +40,7 @@ from .schema_adapters import (
     register_tree_container_adapter,
     register_tree_node_adapter,
 )
-from .summary_contract import unsupported_layout_summary
+from .structure_models import extract_structure_model, format_summary_from_model
 
 CORE_VERSION = "0.5.0.dev0"
 
@@ -114,27 +113,11 @@ def structure_summary_provider(valobj, internal_dict):
     """
 
     try:
-        structure_kind, extraction = extract_supported_structure(
+        model = extract_structure_model(
             valobj,
             max_items=g_config.summary_max_items,
         )
-        if extraction is None:
-            return unsupported_layout_summary(structure_kind or "structure")
-
-        if isinstance(extraction, ExtractedLinearStructure):
-            from .linear import format_linear_summary_from_extraction
-
-            return format_linear_summary_from_extraction(extraction)
-        if isinstance(extraction, ExtractedTreeStructure):
-            from .tree import format_tree_summary_from_extraction
-
-            return format_tree_summary_from_extraction(extraction)
-        if isinstance(extraction, ExtractedGraphStructure):
-            from .graph import format_graph_container_summary_from_extraction
-
-            return format_graph_container_summary_from_extraction(extraction)
-
-        return unsupported_layout_summary(structure_kind or "structure")
+        return format_summary_from_model(model)
     except Exception as exc:
         debug_print(f"structure_summary_provider() failed: {exc}")
         return f"<formatter error: {exc}>"

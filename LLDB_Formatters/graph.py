@@ -22,7 +22,6 @@ from .command_helpers import (
 from .extraction import (
     ExtractedGraphStructure,
     extract_graph_structure,
-    extract_supported_structure,
 )
 from .helpers import (
     SUMMARY_TRUNCATION_MARKER,
@@ -42,6 +41,7 @@ from .schema_adapters import (
 )
 from .summary_contract import append_incomplete_marker, unsupported_layout_summary
 from .synthetic_support import parse_synthetic_child_index
+from .structure_models import extract_structure_model
 from .visualization_options import parse_graph_export_arguments
 
 
@@ -230,8 +230,9 @@ def export_graph_command(debugger, command, result, internal_dict):
     if not graph_val:
         return
 
-    _, extracted_graph = extract_supported_structure(graph_val)
-    if not isinstance(extracted_graph, ExtractedGraphStructure):
+    model = extract_structure_model(graph_val, expected_type=ExtractedGraphStructure)
+    extracted_graph = model.extraction
+    if extracted_graph is None:
         result.SetError(unsupported_layout_message("graph"))
         return
     if extracted_graph.error_message:

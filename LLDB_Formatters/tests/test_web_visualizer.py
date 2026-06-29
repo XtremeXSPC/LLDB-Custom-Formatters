@@ -375,7 +375,7 @@ class TestWebVisualizer(unittest.TestCase):
         extraction = extract_linear_structure(list_value)
 
         with patch(
-            "LLDB_Formatters.web_visualizer.extract_supported_structure",
+            "LLDB_Formatters.web_visualizer.extract_structure_model",
             side_effect=AssertionError("unexpected second extraction"),
         ):
             html = generate_list_visualization_html(list_value, extracted_list=extraction)

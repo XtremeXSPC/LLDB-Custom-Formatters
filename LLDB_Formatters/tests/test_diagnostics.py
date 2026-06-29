@@ -21,6 +21,7 @@ from LLDB_Formatters.extraction import (
     ExtractedLinearStructure,
     ExtractedTreeStructure,
 )
+from LLDB_Formatters.structure_models import StructureModel
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 from LLDB_Formatters.tree import tree_summary_provider
 
@@ -133,8 +134,8 @@ class TestDiagnostics(unittest.TestCase):
 
         with patch("LLDB_Formatters.diagnostics.detect_structure_kind", return_value="linear"):
             with patch(
-                "LLDB_Formatters.diagnostics.extract_supported_structure",
-                return_value=("linear", ExtractedLinearStructure()),
+                "LLDB_Formatters.diagnostics.extract_structure_model",
+                return_value=StructureModel("linear", "linear", ExtractedLinearStructure()),
             ) as extract_mock:
                 formatter_explain_command(debugger, "my_list", result, {})
 

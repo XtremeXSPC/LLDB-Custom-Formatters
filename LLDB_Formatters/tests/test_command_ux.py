@@ -32,6 +32,7 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.graph import export_graph_command
 from LLDB_Formatters.json_export import formatter_export_json_command
 from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
+from LLDB_Formatters.structure_models import StructureModel
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.tree import (
     _render_pptree,
@@ -357,8 +358,8 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.tree.extract_supported_structure",
-            return_value=("unit_test_tree", extraction),
+            "LLDB_Formatters.tree.extract_structure_model",
+            return_value=StructureModel("unit_test_tree", "tree", extraction),
         ):
             _render_pptree(tree_value, result, "preorder")
 
@@ -377,8 +378,8 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.tree.extract_supported_structure",
-            return_value=("unit_test_tree", extraction),
+            "LLDB_Formatters.tree.extract_structure_model",
+            return_value=StructureModel("unit_test_tree", "tree", extraction),
         ):
             _render_pptree(tree_value, result, "inorder")
 
