@@ -38,9 +38,14 @@ from LLDB_Formatters.plugin_api import (
     ExtractedMatrixStructure as PluginAPIExtractedMatrixStructure,
     ExtractedTableStructure as PluginAPIExtractedTableStructure,
     MatrixCell as PluginAPIMatrixCell,
+    PRODUCER as PLUGIN_API_PRODUCER,
+    SCHEMA_VERSION as PLUGIN_API_SCHEMA_VERSION,
+    SUPPORTED_SCHEMA_VERSIONS as PLUGIN_API_SUPPORTED_SCHEMA_VERSIONS,
+    SUPPORTED_STRUCTURE_KINDS as PLUGIN_API_SUPPORTED_STRUCTURE_KINDS,
     SchemaRendererError as PluginAPISchemaRendererError,
     SchemaSnapshot as PluginAPISchemaSnapshot,
     SchemaSnapshotResult as PluginAPISchemaSnapshotResult,
+    SchemaValidationError as PluginAPISchemaValidationError,
     StructureModel as PluginAPIStructureModel,
     SupportedExtraction as PluginAPISupportedExtraction,
     TableEntry as PluginAPITableEntry,
@@ -61,7 +66,10 @@ from LLDB_Formatters.plugin_api import (
     register_structure_extractor,
     register_summary_binding,
     register_synthetic_binding,
+    schema_capabilities as plugin_api_schema_capabilities,
+    schema_payload_to_json as plugin_api_schema_payload_to_json,
     structure_summary_provider,
+    validate_schema_payload as plugin_api_validate_schema_payload,
 )
 from LLDB_Formatters.registry import FORMATTER_REGISTRY
 from LLDB_Formatters.tests.fixtures import fake_plugin
@@ -414,6 +422,39 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIs(
             plugin_api_build_schema_snapshot_result,
             schema_snapshot.build_schema_snapshot_result,
+        )
+
+    def test_plugin_api_exports_schema_contract_helpers(self):
+        """Ensure plugins can validate and serialize schema payloads publicly."""
+
+        import LLDB_Formatters.schema_contract as schema_contract
+        import LLDB_Formatters.schema_export as schema_export
+
+        self.assertEqual(PLUGIN_API_PRODUCER, schema_contract.PRODUCER)
+        self.assertEqual(PLUGIN_API_SCHEMA_VERSION, schema_contract.SCHEMA_VERSION)
+        self.assertIs(
+            PLUGIN_API_SUPPORTED_SCHEMA_VERSIONS,
+            schema_contract.SUPPORTED_SCHEMA_VERSIONS,
+        )
+        self.assertIs(
+            PLUGIN_API_SUPPORTED_STRUCTURE_KINDS,
+            schema_contract.SUPPORTED_STRUCTURE_KINDS,
+        )
+        self.assertIs(
+            PluginAPISchemaValidationError,
+            schema_contract.SchemaValidationError,
+        )
+        self.assertIs(
+            plugin_api_schema_capabilities,
+            schema_contract.schema_capabilities,
+        )
+        self.assertIs(
+            plugin_api_validate_schema_payload,
+            schema_contract.validate_schema_payload,
+        )
+        self.assertIs(
+            plugin_api_schema_payload_to_json,
+            schema_export.schema_payload_to_json,
         )
 
     def test_plugin_api_exports_structure_model_helpers(self):

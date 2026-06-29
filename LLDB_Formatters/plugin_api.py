@@ -45,6 +45,16 @@ from .schema_adapters import (
     register_tree_container_adapter,
     register_tree_node_adapter,
 )
+from .schema_contract import (
+    PRODUCER,
+    SCHEMA_VERSION,
+    SUPPORTED_SCHEMA_VERSIONS,
+    SUPPORTED_STRUCTURE_KINDS,
+    SchemaValidationError,
+    schema_capabilities,
+    validate_schema_payload,
+)
+from .schema_export import schema_payload_to_json
 from .schema_snapshot import (
     SchemaSnapshot,
     SchemaSnapshotError,
@@ -169,14 +179,19 @@ __all__ = [
     "GraphNode",
     "LinearNode",
     "MatrixCell",
+    "PRODUCER",
     "PluginMetadata",
+    "SCHEMA_VERSION",
     "SchemaRendererError",
     "SchemaSnapshot",
     "SchemaSnapshotError",
     "SchemaSnapshotResult",
     "SchemaSnapshotValidationError",
+    "SchemaValidationError",
     "StructureModel",
     "SupportedExtraction",
+    "SUPPORTED_SCHEMA_VERSIONS",
+    "SUPPORTED_STRUCTURE_KINDS",
     "TableBucket",
     "TableEntry",
     "TreeEdge",
@@ -210,5 +225,8 @@ __all__ = [
     "register_synthetic_binding",
     "register_tree_container_adapter",
     "register_tree_node_adapter",
+    "schema_capabilities",
+    "schema_payload_to_json",
     "structure_summary_provider",
+    "validate_schema_payload",
 ]
