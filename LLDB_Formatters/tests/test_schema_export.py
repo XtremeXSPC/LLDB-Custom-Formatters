@@ -62,11 +62,35 @@ class TestSchemaExport(unittest.TestCase):
         self.assertEqual(payload["structure_kind"], "linear")
         self.assertEqual(payload["type_name"], "MyList<int>")
         self.assertEqual(payload["display_name"], "my_list")
+        self.assertEqual(
+            payload["identity"],
+            {
+                "structure_kind": "linear",
+                "type_name": "MyList<int>",
+                "display_name": "my_list",
+            },
+        )
+        self.assertIn("snapshot-diff", payload["capabilities"])
+        self.assertIn("node-identities", payload["capabilities"])
         self.assertEqual(payload["views"], ["sequence", "linked-list"])
         self.assertEqual(payload["metadata"]["size"], 2)
+        self.assertEqual(payload["items"][0]["id"], "linear:0x10")
+        self.assertEqual(payload["items"][0]["id_stability"], "address")
         self.assertEqual(payload["items"][0]["address"], "0x10")
+        self.assertEqual(payload["items"][0]["next_id"], "linear:0x20")
         self.assertEqual(payload["items"][0]["next_address"], "0x20")
-        self.assertEqual(payload["relationships"], [{"from": "0x10", "to": "0x20", "kind": "next"}])
+        self.assertEqual(
+            payload["relationships"],
+            [
+                {
+                    "from": "0x10",
+                    "from_id": "linear:0x10",
+                    "to": "0x20",
+                    "to_id": "linear:0x20",
+                    "kind": "next",
+                }
+            ],
+        )
         self.assertEqual(payload["diagnostics"]["field_resolutions"][0]["matched"], "head")
 
     def test_serializes_tree_structure(self):
@@ -93,11 +117,18 @@ class TestSchemaExport(unittest.TestCase):
         payload = serialize_extracted_structure(extraction, type_name="MyTree<int>")
 
         self.assertEqual(payload["structure_kind"], "tree")
+        self.assertIn("traversal", payload["capabilities"])
         self.assertEqual(payload["views"], ["tree"])
         self.assertEqual(payload["metadata"]["root_address"], "0x20")
+        self.assertEqual(payload["metadata"]["root_id"], "tree:0x20")
+        self.assertEqual(payload["nodes"][0]["id"], "tree:0x20")
+        self.assertEqual(payload["nodes"][0]["id_stability"], "address")
         self.assertEqual(payload["nodes"][0]["left_child"], "0x10")
+        self.assertEqual(payload["nodes"][0]["left_child_id"], "tree:0x10")
         self.assertEqual(payload["nodes"][0]["right_child"], "0x30")
+        self.assertEqual(payload["nodes"][0]["right_child_id"], "tree:0x30")
         self.assertEqual(payload["edges"][1]["to"], "0x30")
+        self.assertEqual(payload["edges"][1]["to_id"], "tree:0x30")
 
     def test_serializes_graph_structure(self):
         """Ensure graph models preserve vertices, edges, and adjacency metadata."""
@@ -118,11 +149,35 @@ class TestSchemaExport(unittest.TestCase):
         payload = serialize_extracted_structure(extraction, type_name="MyGraph<int>")
 
         self.assertEqual(payload["structure_kind"], "graph")
+        self.assertIn("directed-edges", payload["capabilities"])
         self.assertEqual(payload["views"], ["graph"])
         self.assertEqual(payload["metadata"]["num_nodes"], 2)
+        self.assertEqual(payload["nodes"][0]["id"], "graph:0x10")
+        self.assertEqual(payload["nodes"][0]["id_stability"], "address")
         self.assertEqual(payload["nodes"][0]["neighbors"], ["0x20"])
+        self.assertEqual(payload["nodes"][0]["neighbor_ids"], ["graph:0x20"])
         self.assertEqual(payload["edges"][0]["from"], "0x10")
+        self.assertEqual(payload["edges"][0]["from_id"], "graph:0x10")
         self.assertEqual(payload["edges"][0]["to"], "0x20")
+        self.assertEqual(payload["edges"][0]["to_id"], "graph:0x20")
+
+    def test_schema_ids_fall_back_to_indices_for_addressless_items(self):
+        """Ensure extension clients can diff snapshots without raw addresses."""
+
+        extraction = ExtractedLinearStructure(
+            size=2,
+            nodes=[
+                LinearNode(address=0, value="first", next_address=0),
+                LinearNode(address=0, value="second", next_address=0),
+            ],
+        )
+
+        payload = serialize_extracted_structure(extraction)
+
+        self.assertEqual(payload["items"][0]["id"], "linear:index:0")
+        self.assertEqual(payload["items"][0]["id_stability"], "index")
+        self.assertEqual(payload["items"][1]["id"], "linear:index:1")
+        self.assertEqual(payload["items"][1]["id_stability"], "index")
 
     def test_schema_marks_plugin_adapter_source(self):
         """Ensure plugin adapter diagnostics are promoted to schema provenance."""
@@ -185,7 +240,7 @@ class TestSchemaExport(unittest.TestCase):
 
         decoded = json.loads(json_text)
         self.assertEqual(decoded["schema_version"], SCHEMA_VERSION)
-        self.assertLess(json_text.index('"confidence"'), json_text.index('"diagnostics"'))
+        self.assertLess(json_text.index('"confidence":'), json_text.index('"diagnostics":'))
 
 
 if __name__ == "__main__":

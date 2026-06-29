@@ -517,7 +517,11 @@ class TestCommandUX(unittest.TestCase):
         self.assertEqual(payload["schema_version"], "0.1.0")
         self.assertEqual(payload["structure_kind"], "linear")
         self.assertEqual(payload["display_name"], "my_list")
+        self.assertEqual(payload["identity"]["display_name"], "my_list")
+        self.assertIn("snapshot-diff", payload["capabilities"])
         self.assertEqual([item["value"] for item in payload["items"]], ["10", "20"])
+        self.assertEqual(payload["items"][0]["id"], "linear:0x10")
+        self.assertEqual(payload["items"][0]["id_stability"], "address")
 
     def test_formatter_export_json_writes_schema_payload_to_file(self):
         """Ensure formatter_export_json writes JSON when an output path is provided."""

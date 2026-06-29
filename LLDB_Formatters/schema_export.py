@@ -20,17 +20,15 @@ from .extraction import (
     ExtractedTreeStructure,
     ExtractionDiagnostics,
 )
-
-SCHEMA_VERSION = "0.1.0"
-PRODUCER = "Pretty_LLDB"
-
-
-def _address_string(address):
-    """Return a stable display address for schema payloads."""
-
-    if not address:
-        return None
-    return f"0x{address:x}"
+from .schema_contract import (
+    PRODUCER,
+    SCHEMA_VERSION,
+    address_string,
+    schema_capabilities,
+    schema_identity_payload,
+    schema_node_id,
+    schema_node_identity_payload,
+)
 
 
 def _diagnostics_payload(diagnostics: Optional[ExtractionDiagnostics]):
@@ -81,6 +79,12 @@ def _base_payload(structure_kind, extraction, *, type_name=None, variable_name=N
         "structure_kind": structure_kind,
         "type_name": type_name,
         "display_name": variable_name,
+        "identity": schema_identity_payload(
+            structure_kind,
+            type_name=type_name,
+            display_name=variable_name,
+        ),
+        "capabilities": schema_capabilities(structure_kind),
         "support_level": "json",
         "confidence": "exact",
         "limits": {
@@ -133,22 +137,26 @@ def serialize_linear_structure(extraction, *, type_name=None, variable_name=None
     }
     payload["items"] = [
         {
+            **schema_node_identity_payload("linear", node.address, index),
             "index": index,
-            "address": _address_string(node.address),
+            "address": address_string(node.address),
             "address_value": node.address,
             "value": node.value,
-            "next_address": _address_string(node.next_address),
+            "next_address": address_string(node.next_address),
+            "next_id": schema_node_id("linear", node.next_address),
             "next_address_value": node.next_address or None,
         }
         for index, node in enumerate(extraction.nodes)
     ]
     payload["relationships"] = [
         {
-            "from": _address_string(node.address),
-            "to": _address_string(node.next_address),
+            "from": address_string(node.address),
+            "from_id": schema_node_id("linear", node.address, index),
+            "to": address_string(node.next_address),
+            "to_id": schema_node_id("linear", node.next_address),
             "kind": "next",
         }
-        for node in extraction.nodes
+        for index, node in enumerate(extraction.nodes)
         if node.next_address
     ]
     return _annotate_plugin(payload)
@@ -170,30 +178,37 @@ def serialize_tree_structure(extraction, *, type_name=None, variable_name=None):
         "size_field": extraction.size_field,
         "value_field": extraction.value_field,
         "child_mode": extraction.child_mode,
-        "root_address": _address_string(extraction.root_address),
+        "root_address": address_string(extraction.root_address),
+        "root_id": schema_node_id("tree", extraction.root_address),
         "root_address_value": extraction.root_address or None,
         "is_empty": extraction.is_empty,
         "error_message": extraction.error_message,
     }
     payload["nodes"] = [
         {
-            "address": _address_string(node.address),
+            **schema_node_identity_payload("tree", node.address, index),
+            "address": address_string(node.address),
             "address_value": node.address,
             "value": node.value,
-            "children": [_address_string(child) for child in node.children],
+            "children": [address_string(child) for child in node.children],
+            "children_ids": [schema_node_id("tree", child) for child in node.children],
             "children_values": list(node.children),
-            "left_child": _address_string(node.left_child),
+            "left_child": address_string(node.left_child),
+            "left_child_id": schema_node_id("tree", node.left_child),
             "left_child_value": node.left_child or None,
-            "right_child": _address_string(node.right_child),
+            "right_child": address_string(node.right_child),
+            "right_child_id": schema_node_id("tree", node.right_child),
             "right_child_value": node.right_child or None,
         }
-        for node in extraction.nodes
+        for index, node in enumerate(extraction.nodes)
     ]
     payload["edges"] = [
         {
-            "from": _address_string(edge.source),
+            "from": address_string(edge.source),
+            "from_id": schema_node_id("tree", edge.source),
             "from_value": edge.source,
-            "to": _address_string(edge.target),
+            "to": address_string(edge.target),
+            "to_id": schema_node_id("tree", edge.target),
             "to_value": edge.target,
         }
         for edge in extraction.edges
@@ -224,19 +239,23 @@ def serialize_graph_structure(extraction, *, type_name=None, variable_name=None)
     }
     payload["nodes"] = [
         {
-            "address": _address_string(node.address),
+            **schema_node_identity_payload("graph", node.address, index),
+            "address": address_string(node.address),
             "address_value": node.address,
             "value": node.value,
-            "neighbors": [_address_string(neighbor) for neighbor in node.neighbors],
+            "neighbors": [address_string(neighbor) for neighbor in node.neighbors],
+            "neighbor_ids": [schema_node_id("graph", neighbor) for neighbor in node.neighbors],
             "neighbor_values": list(node.neighbors),
         }
-        for node in extraction.nodes
+        for index, node in enumerate(extraction.nodes)
     ]
     payload["edges"] = [
         {
-            "from": _address_string(edge.source),
+            "from": address_string(edge.source),
+            "from_id": schema_node_id("graph", edge.source),
             "from_value": edge.source,
-            "to": _address_string(edge.target),
+            "to": address_string(edge.target),
+            "to_id": schema_node_id("graph", edge.target),
             "to_value": edge.target,
         }
         for edge in extraction.edges
