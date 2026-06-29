@@ -19,8 +19,14 @@ from LLDB_Formatters.diagnostics import format_extraction_report, formatter_expl
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
+    MatrixCell,
+    TableBucket,
+    TableEntry,
 )
+from LLDB_Formatters.schema_snapshot import SchemaSnapshotValidationError
 from LLDB_Formatters.structure_models import StructureModel
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 from LLDB_Formatters.tree import tree_summary_provider
@@ -88,10 +94,14 @@ class TestDiagnostics(unittest.TestCase):
         self.assertIsNone(result.error)
         rendered = "\n".join(result.messages)
         self.assertIn("Detected kind: linear", rendered)
+        self.assertIn("Model kind: linear", rendered)
         self.assertIn("container_head -> head", rendered)
         self.assertIn("node_next -> next", rendered)
         self.assertIn("Extracted nodes: 2", rendered)
         self.assertIn("adapter_confidence", rendered)
+        self.assertIn("Schema snapshot:", rendered)
+        self.assertIn("status: available", rendered)
+        self.assertIn("schema_version: 0.1.0", rendered)
 
     def test_tree_summary_appends_diagnostics_when_enabled(self):
         """Ensure tree summaries append extraction diagnostics when enabled."""
@@ -162,6 +172,85 @@ class TestDiagnostics(unittest.TestCase):
 
         self.assertIn("Truncated: yes", tree_report)
         self.assertIn("Truncated: yes", graph_report)
+
+    def test_format_extraction_report_includes_table_and_matrix_details(self):
+        """Ensure explain reports cover every normalized model family."""
+
+        value = MockSBValue(name="structure", type_name="MyStructure<int>")
+
+        table_report = format_extraction_report(
+            "table_var",
+            value,
+            "custom:table",
+            ExtractedTableStructure(
+                size=2,
+                capacity=8,
+                bucket_count=8,
+                deleted_count=1,
+                bucket_mode="open-addressing",
+                buckets=[TableBucket(index=0, entry_count=1)],
+                entries=[
+                    TableEntry(address=0x10, key="one", value="1"),
+                    TableEntry(address=0x20, key="two", value="2"),
+                ],
+            ),
+            model_kind="table",
+        )
+        matrix_report = format_extraction_report(
+            "matrix_var",
+            value,
+            "custom:matrix",
+            ExtractedMatrixStructure(
+                row_count=3,
+                column_count=4,
+                non_zero_count=2,
+                storage_mode="csr",
+                cells=[
+                    MatrixCell(row=0, column=1, value="5"),
+                    MatrixCell(row=2, column=3, value="9"),
+                ],
+            ),
+            model_kind="matrix",
+        )
+
+        self.assertIn("Model kind: table", table_report)
+        self.assertIn("Capacity: 8", table_report)
+        self.assertIn("Extracted entries: 2", table_report)
+        self.assertIn("Bucket mode: open-addressing", table_report)
+        self.assertIn("status: available", table_report)
+        self.assertIn("views: table, buckets", table_report)
+
+        self.assertIn("Model kind: matrix", matrix_report)
+        self.assertIn("Shape: 3x4", matrix_report)
+        self.assertIn("Stored cells: 2", matrix_report)
+        self.assertIn("Storage mode: csr", matrix_report)
+        self.assertIn("status: available", matrix_report)
+        self.assertIn("views: matrix, coordinate-cells", matrix_report)
+
+    def test_format_extraction_report_surfaces_schema_snapshot_failures(self):
+        """Ensure explain can diagnose schema contract failures."""
+
+        value = MockSBValue(name="structure", type_name="MyStructure<int>")
+
+        with patch(
+            "LLDB_Formatters.diagnostics.build_schema_payload_from_extraction",
+            side_effect=SchemaSnapshotValidationError(
+                "contract mismatch",
+                structure_kind="linear",
+            ),
+        ):
+            report = format_extraction_report(
+                "list_var",
+                value,
+                "linear",
+                ExtractedLinearStructure(),
+                model_kind="linear",
+            )
+
+        self.assertIn("Schema snapshot:", report)
+        self.assertIn("status: unavailable", report)
+        self.assertIn("error: schema_snapshot_validation_failed", report)
+        self.assertIn("message: contract mismatch", report)
 
 
 if __name__ == "__main__":
