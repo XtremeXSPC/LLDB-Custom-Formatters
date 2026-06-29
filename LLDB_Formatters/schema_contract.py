@@ -32,6 +32,7 @@ STRUCTURE_SCHEMA_CAPABILITIES = {
     "tree": ("tree", "traversal"),
     "graph": ("graph", "directed-edges"),
     "table": ("table", "hash-table", "buckets"),
+    "matrix": ("matrix", "coordinate-cells"),
 }
 SUPPORTED_STRUCTURE_KINDS = tuple(STRUCTURE_SCHEMA_CAPABILITIES)
 

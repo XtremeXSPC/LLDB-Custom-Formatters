@@ -16,12 +16,14 @@ import unittest
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
     GraphEdge,
     GraphNode,
     LinearNode,
+    MatrixCell,
     TableBucket,
     TableEntry,
     TreeEdge,
@@ -224,6 +226,44 @@ class TestSchemaExport(unittest.TestCase):
         self.assertEqual(payload["entries"][0]["bucket_id"], "table:bucket:0")
         self.assertEqual(payload["entries"][1]["id"], "table:index:1")
         self.assertEqual(payload["entries"][1]["id_stability"], "index")
+
+    def test_serializes_matrix_structure(self):
+        """Ensure matrix models preserve shape, storage, and cell metadata."""
+
+        extraction = ExtractedMatrixStructure(
+            row_count=3,
+            column_count=4,
+            non_zero_count=2,
+            stored_count=2,
+            storage_mode="csr",
+            row_count_field="row_count_",
+            column_count_field="column_count_",
+            row_offsets_field="row_offsets_",
+            column_indices_field="column_indices_",
+            values_field="values_",
+            cells=[
+                MatrixCell(row=0, column=1, value="5", address=0x50),
+                MatrixCell(row=2, column=3, value="9"),
+            ],
+        )
+
+        payload = serialize_extracted_structure(
+            extraction,
+            type_name="SparseMatrix<int>",
+            variable_name="matrix",
+        )
+
+        self.assertEqual(payload["structure_kind"], "matrix")
+        self.assertIn("coordinate-cells", payload["capabilities"])
+        self.assertEqual(payload["views"], ["matrix", "coordinate-cells"])
+        self.assertEqual(payload["metadata"]["row_count"], 3)
+        self.assertEqual(payload["metadata"]["column_count"], 4)
+        self.assertEqual(payload["metadata"]["storage_mode"], "csr")
+        self.assertEqual(payload["metadata"]["row_offsets_field"], "row_offsets_")
+        self.assertEqual(payload["cells"][0]["id"], "matrix:0x50")
+        self.assertEqual(payload["cells"][0]["id_stability"], "address")
+        self.assertEqual(payload["cells"][1]["id"], "matrix:cell:2:3")
+        self.assertEqual(payload["cells"][1]["id_stability"], "coordinate")
 
     def test_schema_ids_fall_back_to_indices_for_addressless_items(self):
         """Ensure extension clients can diff snapshots without raw addresses."""

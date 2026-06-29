@@ -16,11 +16,13 @@ from LLDB_Formatters.diagnostics import format_extraction_report
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
     GraphNode,
     LinearNode,
+    MatrixCell,
     TableBucket,
     TableEntry,
     TreeEdge,
@@ -32,7 +34,9 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
 from LLDB_Formatters.plugin_api import (
     AdapterDefinition,
+    ExtractedMatrixStructure as PluginAPIExtractedMatrixStructure,
     ExtractedTableStructure as PluginAPIExtractedTableStructure,
+    MatrixCell as PluginAPIMatrixCell,
     TableEntry as PluginAPITableEntry,
     get_registered_plugins,
     register_linear_container_adapter,
@@ -345,11 +349,44 @@ class TestPluginAPI(unittest.TestCase):
             "Table | size = 1 | capacity = 4 | mode = open-addressing",
         )
 
+    def test_generic_summary_provider_formats_custom_matrix_extraction(self):
+        """Ensure custom matrix extractors can reuse the core matrix summary."""
+
+        plugin = register_plugin("unit_test_matrix_summary_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginMatrixSummary<int>"
+
+        def extractor(value):
+            return ExtractedMatrixStructure(
+                diagnostics=ExtractionDiagnostics("matrix"),
+                row_count=2,
+                column_count=3,
+                non_zero_count=1,
+                storage_mode="csr",
+                cells=[MatrixCell(row=1, column=2, value="42")],
+            )
+
+        register_structure_extractor(
+            "unit_test_matrix_summary",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="plugin_matrix", type_name="PluginMatrixSummary<int>")
+
+        summary = structure_summary_provider(value, {})
+
+        self.assertEqual(summary, "Matrix | shape = 2x3 | stored = 1 | mode = csr")
+
     def test_plugin_api_exports_table_model_types(self):
         """Ensure plugins can import the normalized table model from the API."""
 
         self.assertIs(PluginAPIExtractedTableStructure, ExtractedTableStructure)
         self.assertIs(PluginAPITableEntry, TableEntry)
+        self.assertIs(PluginAPIExtractedMatrixStructure, ExtractedMatrixStructure)
+        self.assertIs(PluginAPIMatrixCell, MatrixCell)
 
     def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):
         """Ensure a plugin module can register bindings and adapters publicly."""

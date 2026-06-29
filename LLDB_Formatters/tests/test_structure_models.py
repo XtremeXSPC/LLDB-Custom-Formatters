@@ -17,10 +17,12 @@ from unittest.mock import patch
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
     GraphNode,
     LinearNode,
+    MatrixCell,
     TableBucket,
     TableEntry,
     TreeNode,
@@ -45,6 +47,7 @@ class TestStructureModels(unittest.TestCase):
         self.assertEqual(model_kind_for_extraction(ExtractedTreeStructure()), "tree")
         self.assertEqual(model_kind_for_extraction(ExtractedGraphStructure()), "graph")
         self.assertEqual(model_kind_for_extraction(ExtractedTableStructure()), "table")
+        self.assertEqual(model_kind_for_extraction(ExtractedMatrixStructure()), "matrix")
         self.assertIsNone(model_kind_for_extraction(object()))
 
     def test_matches_expected_model_enforces_requested_family(self):
@@ -153,6 +156,20 @@ class TestStructureModels(unittest.TestCase):
                 ],
             ),
         )
+        matrix = StructureModel(
+            "matrix",
+            "matrix",
+            ExtractedMatrixStructure(
+                row_count=3,
+                column_count=4,
+                non_zero_count=2,
+                storage_mode="csr",
+                cells=[
+                    MatrixCell(row=0, column=1, value="5"),
+                    MatrixCell(row=2, column=3, value="9"),
+                ],
+            ),
+        )
 
         self.assertIn("[10 -> 20]", format_summary_from_model(linear))
         self.assertIn("[10] (preorder)", format_summary_from_model(tree))
@@ -160,6 +177,10 @@ class TestStructureModels(unittest.TestCase):
         self.assertEqual(
             format_summary_from_model(table),
             "Table | size = 2 | capacity = 8 | mode = chaining",
+        )
+        self.assertEqual(
+            format_summary_from_model(matrix),
+            "Matrix | shape = 3x4 | stored = 2 | mode = csr",
         )
 
     def test_format_summary_from_model_reports_unsupported_models(self):

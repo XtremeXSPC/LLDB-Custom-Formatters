@@ -125,6 +125,7 @@ class TestSchemaContract(unittest.TestCase):
         tree = schema_capabilities("tree")
         graph = schema_capabilities("graph")
         table = schema_capabilities("table")
+        matrix = schema_capabilities("matrix")
 
         self.assertIn("json-schema", linear)
         self.assertIn("node-identities", linear)
@@ -133,6 +134,8 @@ class TestSchemaContract(unittest.TestCase):
         self.assertIn("directed-edges", graph)
         self.assertIn("hash-table", table)
         self.assertIn("buckets", table)
+        self.assertIn("matrix", matrix)
+        self.assertIn("coordinate-cells", matrix)
 
     def test_schema_identity_payload_preserves_variable_context(self):
         """Ensure snapshots carry the debugger value identity."""

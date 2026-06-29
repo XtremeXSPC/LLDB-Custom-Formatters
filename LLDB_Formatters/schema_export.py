@@ -17,6 +17,7 @@ from typing import Optional
 from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
@@ -337,6 +338,58 @@ def serialize_table_structure(extraction, *, type_name=None, variable_name=None)
     return _annotate_plugin(payload)
 
 
+def _matrix_cell_identity_payload(cell, index):
+    """Return a stable identity payload for one matrix cell."""
+
+    if cell.address:
+        return schema_node_identity_payload("matrix", cell.address)
+    return {
+        "id": f"matrix:cell:{cell.row}:{cell.column}",
+        "id_stability": "coordinate",
+    }
+
+
+def serialize_matrix_structure(extraction, *, type_name=None, variable_name=None):
+    """Serialize an extracted matrix structure into the versioned schema."""
+
+    payload = _base_payload(
+        "matrix",
+        extraction,
+        type_name=type_name,
+        variable_name=variable_name,
+    )
+    payload["views"] = ["matrix", "coordinate-cells"]
+    payload["metadata"] = {
+        "row_count": extraction.row_count,
+        "column_count": extraction.column_count,
+        "non_zero_count": extraction.non_zero_count,
+        "stored_count": extraction.stored_count,
+        "storage_mode": extraction.storage_mode,
+        "row_count_field": extraction.row_count_field,
+        "column_count_field": extraction.column_count_field,
+        "row_offsets_field": extraction.row_offsets_field,
+        "column_indices_field": extraction.column_indices_field,
+        "values_field": extraction.values_field,
+        "entries_field": extraction.entries_field,
+        "is_empty": extraction.is_empty,
+        "error_message": extraction.error_message,
+    }
+    payload["cells"] = [
+        {
+            **_matrix_cell_identity_payload(cell, index),
+            "index": index,
+            "row": cell.row,
+            "column": cell.column,
+            "address": address_string(cell.address),
+            "address_value": cell.address,
+            "value": cell.value,
+            "state": cell.state,
+        }
+        for index, cell in enumerate(extraction.cells)
+    ]
+    return _annotate_plugin(payload)
+
+
 def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=None, variable_name=None):
     """Serialize any current extraction model into a versioned schema payload."""
 
@@ -364,6 +417,12 @@ def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=
             type_name=type_name,
             variable_name=variable_name,
         )
+    if isinstance(extraction, ExtractedMatrixStructure):
+        return serialize_matrix_structure(
+            extraction,
+            type_name=type_name,
+            variable_name=variable_name,
+        )
     raise TypeError(f"Unsupported extraction model for schema export: {type(extraction)!r}")
 
 
@@ -380,6 +439,7 @@ __all__ = [
     "serialize_extracted_structure",
     "serialize_graph_structure",
     "serialize_linear_structure",
+    "serialize_matrix_structure",
     "serialize_table_structure",
     "serialize_tree_structure",
 ]

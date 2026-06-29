@@ -285,6 +285,41 @@ class ExtractedTableStructure:
     entries: List[TableEntry] = field(default_factory=list)
 
 
+@dataclass
+class MatrixCell:
+    """Represent one materialized matrix cell."""
+
+    row: int
+    column: int
+    value: str
+    address: int = 0
+    state: str = "stored"
+
+
+@dataclass
+class ExtractedMatrixStructure:
+    """Normalized extraction result for dense and sparse matrix structures."""
+
+    diagnostics: ExtractionDiagnostics = field(
+        default_factory=lambda: ExtractionDiagnostics("matrix")
+    )
+    row_count: Optional[int] = None
+    column_count: Optional[int] = None
+    non_zero_count: Optional[int] = None
+    stored_count: Optional[int] = None
+    storage_mode: Optional[str] = None
+    row_count_field: Optional[str] = None
+    column_count_field: Optional[str] = None
+    row_offsets_field: Optional[str] = None
+    column_indices_field: Optional[str] = None
+    values_field: Optional[str] = None
+    entries_field: Optional[str] = None
+    is_empty: bool = False
+    truncated: bool = False
+    error_message: Optional[str] = None
+    cells: List[MatrixCell] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class StructureExtractorRegistration:
     """Describe one plugin-provided custom structure extractor."""

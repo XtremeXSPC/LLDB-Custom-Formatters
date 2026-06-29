@@ -20,6 +20,7 @@ _STRUCTURE_LABELS = {
     "tree": "Tree",
     "graph": "Graph",
     "table": "Table",
+    "matrix": "Matrix",
     "list": "List",
 }
 

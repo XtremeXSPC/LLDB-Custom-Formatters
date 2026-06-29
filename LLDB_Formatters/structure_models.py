@@ -17,6 +17,7 @@ from typing import TypeAlias
 from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
     extract_supported_structure,
@@ -28,6 +29,7 @@ SupportedExtraction: TypeAlias = (
     | ExtractedTreeStructure
     | ExtractedGraphStructure
     | ExtractedTableStructure
+    | ExtractedMatrixStructure
 )
 ExtractionType: TypeAlias = type[SupportedExtraction]
 
@@ -36,6 +38,7 @@ _MODEL_KIND_BY_TYPE: tuple[tuple[ExtractionType, str], ...] = (
     (ExtractedTreeStructure, "tree"),
     (ExtractedGraphStructure, "graph"),
     (ExtractedTableStructure, "table"),
+    (ExtractedMatrixStructure, "matrix"),
 )
 
 
@@ -124,6 +127,8 @@ def format_summary_from_model(model: StructureModel) -> str:
         return format_graph_container_summary_from_extraction(model.extraction)
     if isinstance(model.extraction, ExtractedTableStructure):
         return format_table_summary_from_extraction(model.extraction)
+    if isinstance(model.extraction, ExtractedMatrixStructure):
+        return format_matrix_summary_from_extraction(model.extraction)
 
     return unsupported_layout_summary(model.unsupported_kind)
 
@@ -156,11 +161,32 @@ def format_table_summary_from_extraction(extraction: ExtractedTableStructure) ->
     return append_incomplete_marker(" | ".join(parts), extraction)
 
 
+def format_matrix_summary_from_extraction(extraction: ExtractedMatrixStructure) -> str:
+    """Format a compact summary for normalized matrix structures."""
+
+    if extraction.error_message:
+        return f"Matrix [unsupported layout: {extraction.error_message}]"
+
+    rows = extraction.row_count
+    columns = extraction.column_count
+    stored = extraction.stored_count
+    if stored is None:
+        stored = extraction.non_zero_count
+    if stored is None:
+        stored = len(extraction.cells)
+
+    parts = [f"Matrix | shape = {rows}x{columns}", f"stored = {stored}"]
+    if extraction.storage_mode:
+        parts.append(f"mode = {extraction.storage_mode}")
+    return append_incomplete_marker(" | ".join(parts), extraction)
+
+
 __all__ = [
     "ExtractionType",
     "StructureModel",
     "SupportedExtraction",
     "extract_structure_model",
+    "format_matrix_summary_from_extraction",
     "format_table_summary_from_extraction",
     "format_summary_from_model",
     "matches_expected_model",
