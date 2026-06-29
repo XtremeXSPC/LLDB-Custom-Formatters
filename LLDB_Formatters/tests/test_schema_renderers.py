@@ -119,8 +119,28 @@ class TestSchemaRenderers(unittest.TestCase):
     def test_rejects_unexpected_schema_kind(self):
         """Ensure renderer adapters fail loudly for incompatible payloads."""
 
+        schema_payload = serialize_extracted_structure(ExtractedGraphStructure())
+
         with self.assertRaises(SchemaRendererError):
-            build_tree_renderer_payload_from_schema({"structure_kind": "graph"})
+            build_tree_renderer_payload_from_schema(schema_payload)
+
+    def test_rejects_unsupported_schema_version(self):
+        """Ensure renderer adapters enforce schema compatibility first."""
+
+        schema_payload = serialize_extracted_structure(ExtractedLinearStructure())
+        schema_payload["schema_version"] = "99.0.0"
+
+        with self.assertRaisesRegex(SchemaRendererError, "Unsupported schema version"):
+            build_list_renderer_payload_from_schema(schema_payload)
+
+    def test_rejects_missing_renderer_capability(self):
+        """Ensure renderer adapters require their declared schema capability."""
+
+        schema_payload = serialize_extracted_structure(ExtractedLinearStructure())
+        schema_payload["capabilities"] = ["json-schema"]
+
+        with self.assertRaisesRegex(SchemaRendererError, "sequence"):
+            build_list_renderer_payload_from_schema(schema_payload)
 
 
 if __name__ == "__main__":

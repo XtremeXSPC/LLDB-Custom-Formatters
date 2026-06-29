@@ -13,14 +13,47 @@ Version: 0.5.0.dev0
 import unittest
 
 from LLDB_Formatters.schema_contract import (
+    PRODUCER,
     SCHEMA_VERSION,
+    SchemaValidationError,
     address_string,
     is_supported_schema_version,
     schema_capabilities,
     schema_identity_payload,
     schema_node_id,
     schema_node_identity_payload,
+    validate_schema_payload,
 )
+
+
+def _minimal_schema_payload(structure_kind="linear"):
+    """Return a minimal valid schema payload for contract tests."""
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "producer": PRODUCER,
+        "plugin": None,
+        "structure_kind": structure_kind,
+        "type_name": "UnitTest<int>",
+        "display_name": "value",
+        "identity": schema_identity_payload(
+            structure_kind,
+            type_name="UnitTest<int>",
+            display_name="value",
+        ),
+        "capabilities": schema_capabilities(structure_kind),
+        "support_level": "json",
+        "confidence": "exact",
+        "limits": {"truncated": False},
+        "diagnostics": {
+            "structure_kind": structure_kind,
+            "field_resolutions": [],
+            "warnings": [],
+            "notes": [],
+        },
+        "metadata": {},
+        "views": [],
+    }
 
 
 class TestSchemaContract(unittest.TestCase):
@@ -31,6 +64,59 @@ class TestSchemaContract(unittest.TestCase):
 
         self.assertTrue(is_supported_schema_version(SCHEMA_VERSION))
         self.assertFalse(is_supported_schema_version("99.0.0"))
+
+    def test_validate_schema_payload_accepts_current_contract(self):
+        """Ensure a complete current payload passes contract validation."""
+
+        payload = _minimal_schema_payload("linear")
+
+        self.assertIs(
+            validate_schema_payload(
+                payload,
+                expected_kind="linear",
+                required_capabilities=("sequence",),
+            ),
+            payload,
+        )
+
+    def test_validate_schema_payload_rejects_unsupported_version(self):
+        """Ensure future schema versions fail before renderer adaptation."""
+
+        payload = _minimal_schema_payload("tree")
+        payload["schema_version"] = "99.0.0"
+
+        with self.assertRaisesRegex(SchemaValidationError, "Unsupported schema version"):
+            validate_schema_payload(payload)
+
+    def test_validate_schema_payload_rejects_wrong_structure_kind(self):
+        """Ensure callers can require one normalized model family."""
+
+        payload = _minimal_schema_payload("graph")
+
+        with self.assertRaisesRegex(SchemaValidationError, "Expected 'tree'"):
+            validate_schema_payload(payload, expected_kind="tree")
+
+    def test_validate_schema_payload_rejects_missing_capability(self):
+        """Ensure view adapters can require the capabilities they consume."""
+
+        payload = _minimal_schema_payload("linear")
+        payload["capabilities"] = ["json-schema"]
+
+        with self.assertRaisesRegex(SchemaValidationError, "sequence"):
+            validate_schema_payload(
+                payload,
+                expected_kind="linear",
+                required_capabilities=("sequence",),
+            )
+
+    def test_validate_schema_payload_rejects_identity_mismatch(self):
+        """Ensure identity metadata cannot silently disagree with payload kind."""
+
+        payload = _minimal_schema_payload("tree")
+        payload["identity"] = schema_identity_payload("graph")
+
+        with self.assertRaisesRegex(SchemaValidationError, "does not match"):
+            validate_schema_payload(payload)
 
     def test_schema_capabilities_include_common_and_kind_specific_entries(self):
         """Ensure structure families advertise extension-safe capabilities."""

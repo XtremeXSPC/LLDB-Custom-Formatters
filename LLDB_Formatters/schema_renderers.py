@@ -31,9 +31,10 @@ from .renderers import (
     build_list_renderer_payload,
     build_tree_renderer_payload,
 )
+from .schema_contract import SchemaValidationError, validate_schema_payload
 
 
-class SchemaRendererError(ValueError):
+class SchemaRendererError(SchemaValidationError):
     """Raised when a schema payload cannot be adapted for an existing renderer."""
 
 
@@ -55,14 +56,17 @@ def _sequence(value, description):
     return list(value)
 
 
-def _require_structure_kind(payload, expected_kind):
-    """Validate the top-level schema kind before adapting renderer data."""
+def _require_schema_payload(payload, expected_kind, required_capabilities):
+    """Validate the schema contract before adapting renderer data."""
 
-    actual_kind = payload.get("structure_kind")
-    if actual_kind != expected_kind:
-        raise SchemaRendererError(
-            f"Expected {expected_kind!r} schema payload, got {actual_kind!r}."
+    try:
+        return validate_schema_payload(
+            payload,
+            expected_kind=expected_kind,
+            required_capabilities=required_capabilities,
         )
+    except SchemaValidationError as error:
+        raise SchemaRendererError(str(error)) from error
 
 
 def _address_from_text(value):
@@ -129,7 +133,7 @@ def _linear_structure_from_schema(payload):
     """Rebuild a linear extraction model from a versioned schema payload."""
 
     payload = _mapping(payload, "linear schema payload")
-    _require_structure_kind(payload, "linear")
+    _require_schema_payload(payload, "linear", ("sequence",))
     metadata = _metadata(payload)
     limits = _limits(payload)
 
@@ -164,7 +168,7 @@ def _tree_structure_from_schema(payload):
     """Rebuild a tree extraction model from a versioned schema payload."""
 
     payload = _mapping(payload, "tree schema payload")
-    _require_structure_kind(payload, "tree")
+    _require_schema_payload(payload, "tree", ("tree",))
     metadata = _metadata(payload)
     limits = _limits(payload)
 
@@ -211,7 +215,7 @@ def _graph_structure_from_schema(payload):
     """Rebuild a graph extraction model from a versioned schema payload."""
 
     payload = _mapping(payload, "graph schema payload")
-    _require_structure_kind(payload, "graph")
+    _require_schema_payload(payload, "graph", ("graph",))
     metadata = _metadata(payload)
     limits = _limits(payload)
 
