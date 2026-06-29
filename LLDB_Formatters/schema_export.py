@@ -96,7 +96,7 @@ def _annotate_plugin(payload):
     """Populate the source plugin field from diagnostics when available."""
 
     for note in payload["diagnostics"]["notes"]:
-        if note["code"] != "plugin_extractor":
+        if note["code"] not in {"plugin_extractor", "plugin_adapter"}:
             continue
         message = note["message"]
         marker = "from plugin '"

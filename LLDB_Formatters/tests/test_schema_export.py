@@ -124,6 +124,55 @@ class TestSchemaExport(unittest.TestCase):
         self.assertEqual(payload["edges"][0]["from"], "0x10")
         self.assertEqual(payload["edges"][0]["to"], "0x20")
 
+    def test_schema_marks_plugin_adapter_source(self):
+        """Ensure plugin adapter diagnostics are promoted to schema provenance."""
+
+        diagnostics = ExtractionDiagnostics("linear")
+        diagnostics.note(
+            "plugin_adapter",
+            "Matched adapter 'unit_test_adapter' from plugin 'UnitTestPlugin'.",
+        )
+        extraction = ExtractedLinearStructure(
+            diagnostics=diagnostics,
+            size=1,
+            nodes=[LinearNode(address=0x10, value="10")],
+        )
+
+        payload = serialize_extracted_structure(extraction)
+
+        self.assertEqual(payload["plugin"], "UnitTestPlugin")
+
+    def test_schema_marks_plugin_extractor_source(self):
+        """Ensure plugin extractor diagnostics are promoted to schema provenance."""
+
+        diagnostics = ExtractionDiagnostics("tree")
+        diagnostics.note(
+            "plugin_extractor",
+            "Matched custom extractor 'unit_test_tree' from plugin 'UnitTestPlugin'.",
+        )
+        extraction = ExtractedTreeStructure(
+            diagnostics=diagnostics,
+            size=1,
+            root_address=0x10,
+            nodes=[TreeNode(address=0x10, value="10")],
+        )
+
+        payload = serialize_extracted_structure(extraction)
+
+        self.assertEqual(payload["plugin"], "UnitTestPlugin")
+
+    def test_schema_leaves_plugin_empty_without_provenance_notes(self):
+        """Ensure non-plugin structures do not claim a plugin source."""
+
+        extraction = ExtractedGraphStructure(
+            num_nodes=1,
+            nodes=[GraphNode(address=0x10, value="A")],
+        )
+
+        payload = serialize_extracted_structure(extraction)
+
+        self.assertIsNone(payload["plugin"])
+
     def test_json_output_is_deterministic(self):
         """Ensure schema JSON can be compared in snapshot-style tests."""
 
