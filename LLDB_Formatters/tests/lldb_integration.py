@@ -283,6 +283,30 @@ def run_lldb_batch(binary_path, commands, pre_import_commands=None):
     return result
 
 
+def classify_lldb_environment_failure(output):
+    """Return a skip reason for known environment-limited LLDB launch failures."""
+
+    normalized_output = output.lower()
+    if "error: process exited with status -1 (no such process)" in normalized_output:
+        return "LLDB process launch is blocked in the current execution environment."
+    if "error: could not find 'debugserver'" in normalized_output:
+        return "LLDB debugserver is not available in the current execution environment."
+    return None
+
+
+def require_lldb_batch_launch(binary_path, pre_import_commands=None):
+    """Skip integration tests early when LLDB cannot launch a process here."""
+
+    result = run_lldb_batch(binary_path, (), pre_import_commands=pre_import_commands)
+    combined_output = strip_ansi(f"{result.stdout}\n{result.stderr}")
+    if result.returncode == 0:
+        return
+
+    skip_reason = classify_lldb_environment_failure(combined_output)
+    if skip_reason:
+        raise unittest.SkipTest(skip_reason)
+
+
 def classify_vector_abi_from_output(text):
     """Infer the std::vector ABI family from raw LLDB output."""
 

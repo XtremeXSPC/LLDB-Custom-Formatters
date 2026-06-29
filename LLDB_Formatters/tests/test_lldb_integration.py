@@ -20,7 +20,9 @@ from LLDB_Formatters.tests.lldb_integration import (
     RUNTIME_ROOT,
     available_compiler_variants,
     build_fixture,
+    classify_lldb_environment_failure,
     classify_vector_abi_from_output,
+    require_lldb_batch_launch,
     run_lldb_batch,
     strip_ansi,
 )
@@ -28,6 +30,39 @@ from LLDB_Formatters.tests.lldb_integration import (
 ALGODATASTRUCT_ROOT = Path(
     os.environ.get("ALGODATASTRUCT_ROOT", "/Volumes/LCS.Data/AlgoDataStruct")
 )
+
+
+class TestLLDBIntegrationHelpers(unittest.TestCase):
+    """Verify LLDB integration environment failure classification."""
+
+    def test_classifies_blocked_process_launch_as_environment_skip(self):
+        """Ensure sandbox launch failures are not treated as formatter failures."""
+
+        skip_reason = classify_lldb_environment_failure(
+            "error: process exited with status -1 (no such process)"
+        )
+
+        self.assertEqual(
+            skip_reason,
+            "LLDB process launch is blocked in the current execution environment.",
+        )
+
+    def test_classifies_missing_debugserver_as_environment_skip(self):
+        """Ensure missing debugserver is reported as an environment limitation."""
+
+        skip_reason = classify_lldb_environment_failure(
+            "error: could not find 'debugserver'. Please ensure it is properly installed."
+        )
+
+        self.assertEqual(
+            skip_reason,
+            "LLDB debugserver is not available in the current execution environment.",
+        )
+
+    def test_unknown_lldb_failure_is_not_classified_as_environment_skip(self):
+        """Ensure real LLDB failures still surface as test failures."""
+
+        self.assertIsNone(classify_lldb_environment_failure("error: formatter failed"))
 
 
 class TestLLDBIntegration(unittest.TestCase):
@@ -43,6 +78,7 @@ class TestLLDBIntegration(unittest.TestCase):
             raise unittest.SkipTest(f"LLDB integration fixture setup failed: {error}")
         except RuntimeError as error:
             raise unittest.SkipTest(str(error))
+        require_lldb_batch_launch(cls.binary_path)
 
     def _run_commands(self, commands):
         """Run one LLDB batch command sequence against the shared fixture."""
@@ -54,13 +90,10 @@ class TestLLDBIntegration(unittest.TestCase):
 
         result = run_lldb_batch(binary_path, commands)
         combined_output = strip_ansi(f"{result.stdout}\n{result.stderr}")
-        if (
-            result.returncode != 0
-            and "error: process exited with status -1 (no such process)" in combined_output
-        ):
-            raise unittest.SkipTest(
-                "LLDB process launch is blocked in the current execution environment."
-            )
+        if result.returncode != 0:
+            skip_reason = classify_lldb_environment_failure(combined_output)
+            if skip_reason:
+                raise unittest.SkipTest(skip_reason)
         self.assertEqual(
             result.returncode,
             0,
@@ -344,28 +377,34 @@ class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
         except RuntimeError as error:
             raise unittest.SkipTest(str(error))
 
-    def _run_commands(self, commands):
-        """Run LLDB with the AlgoDataStruct plugin registered before core import."""
+        plugin_import = cls._plugin_import_command()
+        require_lldb_batch_launch(cls.binary_path, pre_import_commands=(plugin_import,))
 
-        plugin_import = (
+    @staticmethod
+    def _plugin_import_command():
+        """Return the LLDB command that registers the AlgoDataStruct plugin."""
+
+        return (
             "script import sys; "
             f"sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r}); "
             "import Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct as algods; "
             "algods.register()"
         )
+
+    def _run_commands(self, commands):
+        """Run LLDB with the AlgoDataStruct plugin registered before core import."""
+
+        plugin_import = self._plugin_import_command()
         result = run_lldb_batch(
             self.binary_path,
             commands,
             pre_import_commands=(plugin_import,),
         )
         combined_output = strip_ansi(f"{result.stdout}\n{result.stderr}")
-        if (
-            result.returncode != 0
-            and "error: process exited with status -1 (no such process)" in combined_output
-        ):
-            raise unittest.SkipTest(
-                "LLDB process launch is blocked in the current execution environment."
-            )
+        if result.returncode != 0:
+            skip_reason = classify_lldb_environment_failure(combined_output)
+            if skip_reason:
+                raise unittest.SkipTest(skip_reason)
         self.assertEqual(
             result.returncode,
             0,
