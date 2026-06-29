@@ -153,14 +153,18 @@
       let originalEdges = new vis.DataSet();
       let collapsedNodes = new Set();
 
-      const processedNodes = rawNodesData.map((node) => ({
-        id: node.id,
-        label: String(node.label),
-        title: node.title,
-        x: Number.isFinite(node.x) ? node.x : undefined,
-        y: Number.isFinite(node.y) ? node.y : undefined,
-        originalData: node,
-      }));
+      function processNodes(rawNodes) {
+        return rawNodes.map((node) => ({
+          id: node.id,
+          label: String(node.label),
+          title: node.title,
+          x: Number.isFinite(node.x) ? node.x : undefined,
+          y: Number.isFinite(node.y) ? node.y : undefined,
+          originalData: node,
+        }));
+      }
+
+      const processedNodes = processNodes(rawNodesData);
 
       const nodes = new vis.DataSet(processedNodes);
       const edges = new vis.DataSet(rawEdgesData);
@@ -519,6 +523,30 @@
           'tree-data.json'
         );
       }
+
+      // ----- Live updates from Python (post_message) ----- //
+      // Rebuild the datasets in place from a refreshed snapshot. The shared
+      // handler (common.js) refreshes the info panel and re-fits the camera.
+      function loadSnapshot(message) {
+        const processed = processNodes(message.nodes || []);
+        const newEdges = message.edges || [];
+        collapsedNodes.clear();
+
+        originalNodes.clear();
+        originalEdges.clear();
+        originalNodes.update(processed);
+        originalEdges.update(newEdges);
+
+        nodes.clear();
+        edges.clear();
+        nodes.update(processed);
+        edges.update(newEdges);
+
+        resetColors();
+        updateStats();
+      }
+
+      registerLiveUpdates('tree', loadSnapshot);
 
       // ----- Init ----- //
       createNetwork(currentLayout);

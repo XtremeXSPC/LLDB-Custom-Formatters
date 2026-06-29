@@ -134,7 +134,11 @@ def _make_complex_tree():
     node9 = _leaf(9, 0x1900)
 
     node4 = MockSBValue(
-        children={"left": _null_pointer("left"), "right": node5, "value": MockSBValue(4)},
+        children={
+            "left": _null_pointer("left"),
+            "right": node5,
+            "value": MockSBValue(4),
+        },
         name="node_4",
         address=0x1400,
         type_name="TreeNode<int>",
@@ -158,7 +162,11 @@ def _make_complex_tree():
         type_name="TreeNode<int>",
     )
     node10 = MockSBValue(
-        children={"left": node9, "right": _null_pointer("right"), "value": MockSBValue(10)},
+        children={
+            "left": node9,
+            "right": _null_pointer("right"),
+            "value": MockSBValue(10),
+        },
         name="node_10",
         address=0x1A00,
         type_name="TreeNode<int>",
@@ -216,7 +224,7 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIsNotNone(html)
         self.assertIn('"kind": "cycle"', html)
         self.assertIn('"kind": "prev"', html)
-        self.assertIn("const cycleDetected = true;", html)
+        self.assertIn("let cycleDetected = true;", html)
 
     def test_tree_visualization_html_can_annotate_inorder_traversal(self):
         """Ensure tree HTML annotates inorder traversal labels and metadata."""
@@ -246,7 +254,9 @@ class TestWebVisualizer(unittest.TestCase):
     def test_tree_visualization_html_can_annotate_postorder_traversal(self):
         """Ensure tree HTML annotates postorder traversal labels correctly."""
 
-        html = generate_tree_visualization_html(_make_tree(), traversal_name="postorder")
+        html = generate_tree_visualization_html(
+            _make_tree(), traversal_name="postorder"
+        )
 
         self.assertIsNotNone(html)
         self.assertIn('"label": "1: 1"', html)
@@ -258,9 +268,15 @@ class TestWebVisualizer(unittest.TestCase):
 
         tree_value = _make_complex_tree()
 
-        preorder_html = generate_tree_visualization_html(tree_value, traversal_name="preorder")
-        inorder_html = generate_tree_visualization_html(tree_value, traversal_name="inorder")
-        postorder_html = generate_tree_visualization_html(tree_value, traversal_name="postorder")
+        preorder_html = generate_tree_visualization_html(
+            tree_value, traversal_name="preorder"
+        )
+        inorder_html = generate_tree_visualization_html(
+            tree_value, traversal_name="inorder"
+        )
+        postorder_html = generate_tree_visualization_html(
+            tree_value, traversal_name="postorder"
+        )
 
         self.assertIsNotNone(preorder_html)
         self.assertIsNotNone(inorder_html)
@@ -284,7 +300,9 @@ class TestWebVisualizer(unittest.TestCase):
     def test_tree_visualization_html_embeds_structural_layout_metadata(self):
         """Ensure tree HTML embeds edge slots and layout coordinates."""
 
-        html = generate_tree_visualization_html(_make_complex_tree(), traversal_name="preorder")
+        html = generate_tree_visualization_html(
+            _make_complex_tree(), traversal_name="preorder"
+        )
 
         self.assertIsNotNone(html)
         self.assertIn('"slot": "left"', html)
@@ -298,7 +316,7 @@ class TestWebVisualizer(unittest.TestCase):
         html = generate_graph_visualization_html(_make_graph(), directed=False)
 
         self.assertIsNotNone(html)
-        self.assertIn("const isDirected = false;", html)
+        self.assertIn("let isDirected = false;", html)
         self.assertIn("<th>Mode</th><td>Undirected</td>", html)
 
     def test_tree_visualization_html_escapes_variable_and_type_names(self):
@@ -312,7 +330,9 @@ class TestWebVisualizer(unittest.TestCase):
 
         self.assertIsNotNone(html)
         self.assertIn("tree&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;", html)
-        self.assertIn("MyBinaryTree&lt;Foo&lt;int&gt; &amp; &quot;quoted&quot;&gt;", html)
+        self.assertIn(
+            "MyBinaryTree&lt;Foo&lt;int&gt; &amp; &quot;quoted&quot;&gt;", html
+        )
         self.assertNotIn('tree<script>alert("x")</script>', html)
 
     def test_list_visualization_html_escapes_script_breakout_sequences_in_json(self):
@@ -336,7 +356,9 @@ class TestWebVisualizer(unittest.TestCase):
         html = generate_list_visualization_html(list_value)
 
         self.assertIsNotNone(html)
-        self.assertIn("\\u003c/script\\u003e\\u003cdiv\\u003eboom\\u003c/div\\u003e", html)
+        self.assertIn(
+            "\\u003c/script\\u003e\\u003cdiv\\u003eboom\\u003c/div\\u003e", html
+        )
         self.assertNotIn("</script><div>boom</div>", html)
 
     def test_generate_html_rejects_template_paths_outside_template_directory(self):
@@ -378,7 +400,9 @@ class TestWebVisualizer(unittest.TestCase):
             "LLDB_Formatters.web_visualizer.extract_structure_model",
             side_effect=AssertionError("unexpected second extraction"),
         ):
-            html = generate_list_visualization_html(list_value, extracted_list=extraction)
+            html = generate_list_visualization_html(
+                list_value, extracted_list=extraction
+            )
 
         self.assertIsNotNone(html)
         self.assertIn('"kind": "cycle"', html)
@@ -410,7 +434,9 @@ class TestWebVisualizer(unittest.TestCase):
             "LLDB_Formatters.web_visualizer.build_list_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
-            html = generate_list_visualization_html(list_value, extracted_list=extraction)
+            html = generate_list_visualization_html(
+                list_value, extracted_list=extraction
+            )
 
         self.assertIsNotNone(html)
         schema_payload = bridge.call_args.args[0]
@@ -444,7 +470,9 @@ class TestWebVisualizer(unittest.TestCase):
             "LLDB_Formatters.web_visualizer.build_tree_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
-            html = generate_tree_visualization_html(_make_tree(), traversal_name="inorder")
+            html = generate_tree_visualization_html(
+                _make_tree(), traversal_name="inorder"
+            )
 
         self.assertIsNotNone(html)
         schema_payload = bridge.call_args.args[0]

@@ -18,6 +18,7 @@ import os
 import re
 import tempfile
 import webbrowser
+from dataclasses import dataclass
 
 from .command_helpers import (
     empty_structure_message,
@@ -38,9 +39,45 @@ from .schema_renderers import (
 )
 from .schema_snapshot import build_schema_payload_from_extraction
 from .structure_models import extract_structure_model
-from .visualization_options import create_tree_traversal_strategy, parse_graph_render_mode
+from .visualization_options import (
+    create_tree_traversal_strategy,
+    parse_graph_render_mode,
+)
+from .webview_session import get_webview_session
 
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
+
+# Message type understood by the bundled webview templates for in-place refresh.
+_UPDATE_MESSAGE_TYPE = "pretty-lldb/update"
+
+
+@dataclass(frozen=True)
+class RenderBundle:
+    """
+    One visualizer payload in both forms a webview session may need.
+
+    ``html`` is the full self-contained document used when a panel is created;
+    ``message`` is the structured ``pretty-lldb/update`` payload pushed through
+    ``post_message`` to refresh an already-open panel without a reload.
+    """
+
+    html: str
+    message: dict
+
+
+def _update_message(view, *, nodes, edges, info_html, **extra):
+    """Assemble one structured live-update payload for the webview templates."""
+
+    message = {
+        "type": _UPDATE_MESSAGE_TYPE,
+        "view": view,
+        "nodes": nodes,
+        "edges": edges,
+        "infoHtml": info_html,
+    }
+    message.update(extra)
+    return message
+
 
 # ----------------------------------------------------------------------- #
 # SECTION 1: PRIVATE HELPER FUNCTIONS
@@ -137,7 +174,9 @@ def _build_visjs_data_for_list(valobj, extracted_list=None):
     allows the caller to reuse a single validation path for LLDB commands.
     """
     if extracted_list is None:
-        extracted_list = _extract_visualization_structure(valobj, ExtractedLinearStructure)
+        extracted_list = _extract_visualization_structure(
+            valobj, ExtractedLinearStructure
+        )
     if extracted_list is None:
         return None
     if extracted_list.error_message or extracted_list.is_empty:
@@ -154,7 +193,9 @@ def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
     still operates on the same normalized graph model.
     """
     if extracted_graph is None:
-        extracted_graph = _extract_visualization_structure(valobj, ExtractedGraphStructure)
+        extracted_graph = _extract_visualization_structure(
+            valobj, ExtractedGraphStructure
+        )
     if extracted_graph is None:
         return None
     if extracted_graph.is_empty or extracted_graph.error_message:
@@ -219,12 +260,13 @@ def _generate_html(template_name, template_data):
         )
 
 
-def generate_list_visualization_html(valobj, extracted_list=None):
+def _compute_list_render(valobj, extracted_list=None):
     """
-    Generate the full HTML document used to visualize a linear container.
+    Build the renderable list payload once for both HTML and live updates.
 
-    The returned document contains both the vis.js payload and a compact table
-    with the most relevant metadata about the selected list variable.
+    Returns a ``RenderBundle`` with the generated document and the structured
+    refresh message, or ``None`` when the structure is missing, empty, or
+    unsupported.
     """
     list_data = _build_visjs_data_for_list(valobj, extracted_list=extracted_list)
     if not list_data:
@@ -248,18 +290,38 @@ def generate_list_visualization_html(valobj, extracted_list=None):
         "__CYCLE_DETECTED__": _json_for_html_script(list_data["cycle_detected"]),
         "__TYPE_INFO_HTML__": info_html,
     }
-    return _generate_html("list_visualizer.html", template_data)
+    html_document = _generate_html("list_visualizer.html", template_data)
+    message = _update_message(
+        "list",
+        nodes=list_data["nodes_data"],
+        edges=list_data["edges_data"],
+        info_html=info_html,
+        traversalOrder=list_data["traversal_order"],
+        isDoublyLinked=list_data["is_doubly_linked"],
+        cycleDetected=list_data["cycle_detected"],
+    )
+    return RenderBundle(html_document, message)
 
 
-def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree=None):
+def generate_list_visualization_html(valobj, extracted_list=None):
+    """Generate the full HTML document used to visualize a linear container."""
+
+    bundle = _compute_list_render(valobj, extracted_list=extracted_list)
+    return bundle.html if bundle is not None else None
+
+
+def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
     """
-    Generate the full HTML document used to visualize a tree container.
+    Build the renderable tree payload once for both HTML and live updates.
 
-    When a traversal name is supplied, the corresponding strategy is resolved
-    and its visit order is embedded so the page can annotate that sequence.
+    Returns a ``RenderBundle`` with the generated document and the structured
+    refresh message, or ``None`` when the structure is missing, empty, or
+    unsupported.
     """
     if extracted_tree is None:
-        extracted_tree = _extract_visualization_structure(valobj, ExtractedTreeStructure)
+        extracted_tree = _extract_visualization_structure(
+            valobj, ExtractedTreeStructure
+        )
     if extracted_tree is None:
         return None
     if extracted_tree.is_empty or extracted_tree.error_message:
@@ -306,18 +368,43 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
         "__EDGES_DATA__": _json_for_html_script(tree_data["edges_data"]),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
-    return _generate_html("tree_visualizer.html", template_data)
+    html_document = _generate_html("tree_visualizer.html", template_data)
+    message = _update_message(
+        "tree",
+        nodes=tree_data["nodes_data"],
+        edges=tree_data["edges_data"],
+        info_html=info_html,
+    )
+    return RenderBundle(html_document, message)
 
 
-def generate_graph_visualization_html(valobj, directed=True, extracted_graph=None):
+def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree=None):
     """
-    Generate the full HTML document used to visualize a graph container.
+    Generate the full HTML document used to visualize a tree container.
 
-    The resulting page includes graph metadata and the node/edge payload needed
-    by the interactive front-end renderer.
+    When a traversal name is supplied, the corresponding strategy is resolved
+    and its visit order is embedded so the page can annotate that sequence.
+    """
+    bundle = _compute_tree_render(
+        valobj,
+        traversal_name=traversal_name,
+        extracted_tree=extracted_tree,
+    )
+    return bundle.html if bundle is not None else None
+
+
+def _compute_graph_render(valobj, directed=True, extracted_graph=None):
+    """
+    Build the renderable graph payload once for both HTML and live updates.
+
+    Returns a ``RenderBundle`` with the generated document and the structured
+    refresh message, or ``None`` when the structure is missing, empty, or
+    unsupported.
     """
     if extracted_graph is None:
-        extracted_graph = _extract_visualization_structure(valobj, ExtractedGraphStructure)
+        extracted_graph = _extract_visualization_structure(
+            valobj, ExtractedGraphStructure
+        )
     if extracted_graph is None:
         return None
     if extracted_graph.is_empty or extracted_graph.error_message:
@@ -348,7 +435,26 @@ def generate_graph_visualization_html(valobj, directed=True, extracted_graph=Non
         "__GRAPH_DIRECTED__": _json_for_html_script(graph_data["directed"]),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
-    return _generate_html("graph_visualizer.html", template_data)
+    html_document = _generate_html("graph_visualizer.html", template_data)
+    message = _update_message(
+        "graph",
+        nodes=graph_data["nodes_data"],
+        edges=graph_data["edges_data"],
+        info_html=info_html,
+        directed=graph_data["directed"],
+    )
+    return RenderBundle(html_document, message)
+
+
+def generate_graph_visualization_html(valobj, directed=True, extracted_graph=None):
+    """Generate the full HTML document used to visualize a graph container."""
+
+    bundle = _compute_graph_render(
+        valobj,
+        directed=directed,
+        extracted_graph=extracted_graph,
+    )
+    return bundle.html if bundle is not None else None
 
 
 # ----------------------------------------------------------------------- #
@@ -380,7 +486,9 @@ def _display_html_content(html_content, var_name, result):
     if display_html:
         try:
             display_html(html_content)
-            result.AppendMessage(f"Displayed interactive visualizer for '{var_name}' in a new tab.")
+            result.AppendMessage(
+                f"Displayed interactive visualizer for '{var_name}' in a new tab."
+            )
             return
         except Exception as e:
             debug_print(f"Failed to use CodeLLDB display_html: {e}")
@@ -388,13 +496,55 @@ def _display_html_content(html_content, var_name, result):
     # Fallback for standard terminals
     result.AppendMessage("CodeLLDB API not found. Falling back to a web browser.")
     try:
-        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".html", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+            "w", delete=False, suffix=".html", encoding="utf-8"
+        ) as f:
             f.write(html_content)
             output_filename = f.name
         webbrowser.open(f"file://{os.path.realpath(output_filename)}")
-        result.AppendMessage(f"Successfully exported visualizer to '{output_filename}'.")
+        result.AppendMessage(
+            f"Successfully exported visualizer to '{output_filename}'."
+        )
     except Exception as e:
         result.SetError(f"Failed to create or open the HTML file: {e}")
+
+
+# Human-readable panel titles keyed by the webview session identity.
+_WEBVIEW_TITLES = {
+    "list": "Pretty LLDB - List Visualizer",
+    "tree": "Pretty LLDB - Tree Visualizer",
+    "graph": "Pretty LLDB - Graph Visualizer",
+}
+
+
+def _present_render_bundle(view_key, bundle, var_name, result):
+    """
+    Display a render bundle, preferring the stateful CodeLLDB webview session.
+
+    The webview path fixes the closed-tab regression and refreshes an already
+    open panel in place through ``post_message``; when CodeLLDB is unavailable
+    the helper falls back to the legacy one-shot HTML display. ``bundle`` may be
+    ``None`` to surface the standard "nothing to render" message.
+    """
+    if bundle is None:
+        _display_html_content(None, var_name, result)
+        return
+
+    title = _WEBVIEW_TITLES.get(view_key, "Pretty LLDB Visualizer")
+    session = get_webview_session(view_key, title)
+    was_open = session.is_open
+    if session.show_or_update(bundle.html, message=bundle.message):
+        if was_open:
+            result.AppendMessage(
+                f"Refreshed {view_key} visualizer for '{var_name}' in place."
+            )
+        else:
+            result.AppendMessage(
+                f"Opened {view_key} visualizer for '{var_name}' in a new tab."
+            )
+        return
+
+    _display_html_content(bundle.html, var_name, result)
 
 
 def _validate_visualizable_structure(result, structure_name, extraction):
@@ -426,8 +576,8 @@ def export_list_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "list", extraction):
         return
-    html_content = generate_list_visualization_html(valobj, extracted_list=extraction)
-    _display_html_content(html_content, var_name, result)
+    bundle = _compute_list_render(valobj, extracted_list=extraction)
+    _present_render_bundle("list", bundle, var_name, result)
 
 
 def export_tree_web_command(debugger, command, result, internal_dict):
@@ -457,12 +607,12 @@ def export_tree_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "tree", extraction):
         return
-    html_content = generate_tree_visualization_html(
+    bundle = _compute_tree_render(
         valobj,
         traversal_name=resolved_traversal_name,
         extracted_tree=extraction,
     )
-    _display_html_content(html_content, var_name, result)
+    _present_render_bundle("tree", bundle, var_name, result)
 
 
 def export_graph_web_command(debugger, command, result, internal_dict):
@@ -489,9 +639,9 @@ def export_graph_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "graph", extraction):
         return
-    html_content = generate_graph_visualization_html(
+    bundle = _compute_graph_render(
         valobj,
         directed=directed,
         extracted_graph=extraction,
     )
-    _display_html_content(html_content, var_name, result)
+    _present_render_bundle("graph", bundle, var_name, result)

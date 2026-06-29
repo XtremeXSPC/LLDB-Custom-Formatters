@@ -256,6 +256,35 @@ function handleNodeBlur() {
   if (el) el.title = '';
 }
 
+/* ===================== LIVE SNAPSHOT UPDATES ==================== */
+// A retained CodeLLDB webview streams refreshed snapshots through
+// window.postMessage instead of reloading the document, so view state (camera,
+// layout, theme) survives a refresh. Each visualizer supplies a
+// `loadSnapshot(message)` that rebuilds its own datasets from the new payload;
+// the shared handler takes care of filtering, info-panel refresh, and re-fit.
+
+const LIVE_UPDATE_MESSAGE_TYPE = 'pretty-lldb/update';
+
+function refreshInfoPanel(infoHtml) {
+  if (typeof infoHtml !== 'string') return;
+  const target = document.querySelector('.type-info-display');
+  if (target) target.innerHTML = infoHtml;
+}
+
+function registerLiveUpdates(view, loadSnapshot) {
+  window.addEventListener('message', (event) => {
+    const message = event && event.data;
+    if (!message || message.type !== LIVE_UPDATE_MESSAGE_TYPE || message.view !== view) {
+      return;
+    }
+    loadSnapshot(message);
+    refreshInfoPanel(message.infoHtml);
+    if (typeof network !== 'undefined' && network) {
+      setTimeout(() => network.fit(), 100);
+    }
+  });
+}
+
 /* ======================= INITIAL UI STATE ======================= */
 
 document.addEventListener('DOMContentLoaded', () => {

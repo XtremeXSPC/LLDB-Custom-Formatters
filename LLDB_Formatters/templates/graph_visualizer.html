@@ -136,30 +136,34 @@
       __SHARED_JS__;
     </script>
     <script type="text/javascript">
-      // ----- Data from Python ----- //
-      const rawNodesData = __NODES_DATA__;
-      const rawEdgesData = __EDGES_DATA__;
-      const isDirected = __GRAPH_DIRECTED__;
+      // ----- Data from Python (mutable so live updates can replace it) ----- //
+      let rawNodesData = __NODES_DATA__;
+      let rawEdgesData = __EDGES_DATA__;
+      let isDirected = __GRAPH_DIRECTED__;
 
       // ----- State ----- //
       let network;
       let currentLayout = 'physics';
 
-      const processedNodes = rawNodesData.map((node) => ({
-        id: node.id,
-        label: String(node.label),
-        title: node.title,
-        originalData: node,
-      }));
+      function processGraphNodes(rawNodes) {
+        return rawNodes.map((node) => ({
+          id: node.id,
+          label: String(node.label),
+          title: node.title,
+          originalData: node,
+        }));
+      }
 
-      const processedEdges = rawEdgesData.map((edge) => ({
-        ...edge,
-        arrows: edge.directed ? { to: { enabled: true, scaleFactor: 1 } } : {},
-        smooth: edge.directed ? { type: 'dynamic' } : false,
-      }));
+      function processGraphEdges(rawEdges) {
+        return rawEdges.map((edge) => ({
+          ...edge,
+          arrows: edge.directed ? { to: { enabled: true, scaleFactor: 1 } } : {},
+          smooth: edge.directed ? { type: 'dynamic' } : false,
+        }));
+      }
 
-      const nodes = new vis.DataSet(processedNodes);
-      const edges = new vis.DataSet(processedEdges);
+      const nodes = new vis.DataSet(processGraphNodes(rawNodesData));
+      const edges = new vis.DataSet(processGraphEdges(rawEdgesData));
       const data = { nodes, edges };
       const container = document.getElementById('mynetwork');
 
@@ -362,6 +366,23 @@
           'graph-data.json'
         );
       }
+
+      // ----- Live updates from Python (post_message) ----- //
+      // Rebuild the datasets in place from a refreshed snapshot. The shared
+      // handler (common.js) refreshes the info panel and re-fits the camera.
+      function loadSnapshot(message) {
+        rawNodesData = message.nodes || [];
+        rawEdgesData = message.edges || [];
+        if (typeof message.directed === 'boolean') isDirected = message.directed;
+
+        nodes.clear();
+        edges.clear();
+        nodes.update(processGraphNodes(rawNodesData));
+        edges.update(processGraphEdges(rawEdgesData));
+        updateStats();
+      }
+
+      registerLiveUpdates('graph', loadSnapshot);
 
       // ----- Init ----- //
       createNetwork(currentLayout);

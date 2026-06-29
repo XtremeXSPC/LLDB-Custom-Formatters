@@ -158,12 +158,12 @@
       __SHARED_JS__;
     </script>
     <script type="text/javascript">
-      // ----- Data from Python ----- //
-      const rawNodesData = __NODES_DATA__;
-      const rawEdgesData = __EDGES_DATA__;
-      const traversalOrder = __TRAVERSAL_ORDER_DATA__;
-      const isDoublyLinked = __IS_DOUBLY_LINKED__;
-      const cycleDetected = __CYCLE_DETECTED__;
+      // ----- Data from Python (mutable so live updates can replace it) ----- //
+      let rawNodesData = __NODES_DATA__;
+      let rawEdgesData = __EDGES_DATA__;
+      let traversalOrder = __TRAVERSAL_ORDER_DATA__;
+      let isDoublyLinked = __IS_DOUBLY_LINKED__;
+      let cycleDetected = __CYCLE_DETECTED__;
 
       // ----- State ----- //
       let network;
@@ -177,43 +177,47 @@
       };
 
       // ----- Process data into vis.js format ----- //
-      const processedNodes = rawNodesData.map((node) => ({
-        id: node.id,
-        label: String(node.value || node.label),
-        address: String(node.address || node.id),
-      }));
+      function processListNodes(rawNodes) {
+        return rawNodes.map((node) => ({
+          id: node.id,
+          label: String(node.value || node.label),
+          address: String(node.address || node.id),
+        }));
+      }
 
-      const processedEdges = rawEdgesData.map((edge) => {
-        const isPrev = edge.kind === 'prev';
-        const isCycle = edge.kind === 'cycle';
-        return {
-          ...edge,
-          arrows: { to: { enabled: true, scaleFactor: isPrev ? 0.75 : 1 } },
-          dashes: isPrev,
-          width: isCycle ? 3 : 2,
-          color: {
-            color: isCycle
-              ? colorPalette.red
+      function processListEdges(rawEdges) {
+        return rawEdges.map((edge) => {
+          const isPrev = edge.kind === 'prev';
+          const isCycle = edge.kind === 'cycle';
+          return {
+            ...edge,
+            arrows: { to: { enabled: true, scaleFactor: isPrev ? 0.75 : 1 } },
+            dashes: isPrev,
+            width: isCycle ? 3 : 2,
+            color: {
+              color: isCycle
+                ? colorPalette.red
+                : isPrev
+                  ? colorPalette.edgeSelected
+                  : colorPalette.edgeDefault,
+              highlight: isCycle
+                ? colorPalette.red
+                : isPrev
+                  ? colorPalette.edgeSelected
+                  : colorPalette.edgeSelected,
+              inherit: false,
+            },
+            smooth: isCycle
+              ? { type: 'curvedCW', roundness: 0.35 }
               : isPrev
-                ? colorPalette.edgeSelected
-                : colorPalette.edgeDefault,
-            highlight: isCycle
-              ? colorPalette.red
-              : isPrev
-                ? colorPalette.edgeSelected
-                : colorPalette.edgeSelected,
-            inherit: false,
-          },
-          smooth: isCycle
-            ? { type: 'curvedCW', roundness: 0.35 }
-            : isPrev
-              ? { type: 'curvedCCW', roundness: 0.2 }
-              : false,
-        };
-      });
+                ? { type: 'curvedCCW', roundness: 0.2 }
+                : false,
+          };
+        });
+      }
 
-      const nodes = new vis.DataSet(processedNodes);
-      const edges = new vis.DataSet(processedEdges);
+      const nodes = new vis.DataSet(processListNodes(rawNodesData));
+      const edges = new vis.DataSet(processListEdges(rawEdgesData));
       const data = { nodes, edges };
       const container = document.getElementById('mynetwork');
 
@@ -471,6 +475,26 @@
           'list-data.json'
         );
       }
+
+      // ----- Live updates from Python (post_message) ----- //
+      // Rebuild the datasets in place from a refreshed snapshot. The shared
+      // handler (common.js) refreshes the info panel and re-fits the camera.
+      function loadSnapshot(message) {
+        rawNodesData = message.nodes || [];
+        rawEdgesData = message.edges || [];
+        if (Array.isArray(message.traversalOrder)) traversalOrder = message.traversalOrder;
+        if (typeof message.isDoublyLinked === 'boolean') isDoublyLinked = message.isDoublyLinked;
+        if (typeof message.cycleDetected === 'boolean') cycleDetected = message.cycleDetected;
+
+        stopAnimation();
+        nodes.clear();
+        edges.clear();
+        nodes.update(processListNodes(rawNodesData));
+        edges.update(processListEdges(rawEdgesData));
+        updateStats();
+      }
+
+      registerLiveUpdates('list', loadSnapshot);
 
       // ----- Init ----- //
       createNetwork(currentLayout);
