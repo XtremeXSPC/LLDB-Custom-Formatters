@@ -27,6 +27,11 @@ GRAPH_CONTAINER_REGEX = (
     r"(?:GraphAdjacencyList|GraphAdjacencyMatrix)<.*>$"
 )
 
+ARRAY_SEQUENCE_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:arrays::)?)?"
+    r"(?:ArrayView|CircularArray|DynamicArray|GapBuffer|StaticArray|StaticVector)<.*>$"
+)
+
 
 def register_type_bindings(plugin):
     """Register AlgoDataStruct formatter bindings and return their entries."""
@@ -54,6 +59,11 @@ def register_type_bindings(plugin):
         ),
         register_summary_binding(
             GRAPH_CONTAINER_REGEX,
+            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            ARRAY_SEQUENCE_REGEX,
             "LLDB_Formatters.plugin_api.structure_summary_provider",
             source_plugin=plugin,
         ),

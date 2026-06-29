@@ -1,0 +1,191 @@
+# ============================================================================ #
+"""
+Unit tests for AlgoDataStruct sequence extractors.
+
+These tests verify that ADS array-like containers register as plugin-backed
+linear models and reuse Pretty LLDB summaries, diagnostics, and JSON schema
+export without adding ADS-specific behavior to the core formatter modules.
+
+Author: XtremeXSPC
+Version: 0.5.0.dev0
+"""
+# ============================================================================ #
+
+import unittest
+
+from LLDB_Formatters.diagnostics import format_extraction_report
+from LLDB_Formatters.extraction import extract_supported_structure
+from LLDB_Formatters.plugin_api import structure_summary_provider
+from LLDB_Formatters.schema_export import serialize_extracted_structure
+from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
+from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct import (
+    register as register_algodatastruct_plugin,
+)
+from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct.metadata import PLUGIN_NAME
+
+
+def _strip_ansi(text):
+    """Remove ANSI color sequences from formatter summaries."""
+
+    return (
+        text.replace("\x1b[33m", "")
+        .replace("\x1b[32m", "")
+        .replace("\x1b[31m", "")
+        .replace("\x1b[1;36m", "")
+        .replace("\x1b[0m", "")
+    )
+
+
+def _value_texts(extraction):
+    """Return extracted sequence values in traversal order."""
+
+    return [node.value for node in extraction.nodes]
+
+
+class TestAlgoDataStructSequencePlugin(unittest.TestCase):
+    """Verify plugin-backed ADS array-like sequence extraction."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Register ADS plugin contributions for sequence tests."""
+
+        register_algodatastruct_plugin()
+
+    def test_extracts_dynamic_array_as_sequence(self):
+        """Ensure DynamicArray storage becomes a core linear extraction."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(10), MockSBValue(20), MockSBValue(30)]
+                ),
+                "size_": MockSBValue(3),
+                "capacity_": MockSBValue(8),
+            },
+            name="numbers",
+            type_name="ads::arrays::DynamicArray<int>",
+        )
+
+        kind, extraction = extract_supported_structure(array_value)
+        report = format_extraction_report("numbers", array_value, "linear", extraction)
+        summary = _strip_ansi(structure_summary_provider(array_value, {}))
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["10", "20", "30"])
+        self.assertEqual(extraction.size, 3)
+        self.assertEqual(extraction.head_field, "data_")
+        self.assertEqual(extraction.size_field, "size_")
+        self.assertFalse(extraction.truncated)
+        self.assertIn("size = 3, [10 -> 20 -> 30]", summary)
+        self.assertIn("algodatastruct_sequence", report)
+        self.assertIn("plugin_extractor", report)
+        self.assertIn(PLUGIN_NAME, report)
+
+    def test_extracts_circular_array_in_logical_order(self):
+        """Ensure CircularArray summaries start from the logical front."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(100), MockSBValue(200), MockSBValue(10), MockSBValue(20)]
+                ),
+                "head_": MockSBValue(2),
+                "size_": MockSBValue(3),
+                "capacity_": MockSBValue(4),
+            },
+            name="queue_storage",
+            type_name="ads::arrays::CircularArray<int>",
+        )
+
+        kind, extraction = extract_supported_structure(array_value)
+        summary = _strip_ansi(structure_summary_provider(array_value, {}))
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["10", "20", "100"])
+        self.assertEqual(extraction.size, 3)
+        self.assertIn("size = 3, [10 -> 20 -> 100]", summary)
+
+    def test_extracts_static_array_inline_storage(self):
+        """Ensure fixed inline storage works without an explicit size field."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer([MockSBValue(1), MockSBValue(2)]),
+            },
+            name="pair",
+            type_name="ads::arrays::StaticArray<int, 2>",
+        )
+
+        kind, extraction = extract_supported_structure(array_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["1", "2"])
+        self.assertEqual(extraction.size, 2)
+        self.assertEqual(extraction.head_field, "data_")
+        self.assertIsNone(extraction.size_field)
+
+    def test_extracts_unqualified_plugin_bound_array_name(self):
+        """Ensure plugin binding aliases and custom detection stay aligned."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer([MockSBValue(4), MockSBValue(5)]),
+                "size_": MockSBValue(2),
+            },
+            type_name="DynamicArray<int>",
+        )
+
+        kind, extraction = extract_supported_structure(array_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["4", "5"])
+
+    def test_sequence_extractor_respects_max_items(self):
+        """Ensure sequence extraction surfaces bounded traversal state."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(10), MockSBValue(20), MockSBValue(30)]
+                ),
+                "size_": MockSBValue(3),
+                "capacity_": MockSBValue(8),
+            },
+            type_name="ads::arrays::DynamicArray<int>",
+        )
+
+        _, extraction = extract_supported_structure(array_value, max_items=2)
+        warning_codes = {warning.code for warning in extraction.diagnostics.warnings}
+
+        self.assertEqual(_value_texts(extraction), ["10", "20"])
+        self.assertTrue(extraction.truncated)
+        self.assertIn("truncated", warning_codes)
+
+    def test_sequence_schema_marks_plugin_source(self):
+        """Ensure JSON export retains ADS plugin provenance for sequences."""
+
+        array_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer([MockSBValue(7), MockSBValue(8)]),
+                "size_": MockSBValue(2),
+            },
+            name="digits",
+            type_name="ads::arrays::DynamicArray<int>",
+        )
+
+        kind, extraction = extract_supported_structure(array_value)
+        payload = serialize_extracted_structure(
+            extraction,
+            structure_kind=kind,
+            type_name=array_value.GetTypeName(),
+            variable_name=array_value.GetName(),
+        )
+
+        self.assertEqual(payload["plugin"], PLUGIN_NAME)
+        self.assertEqual(payload["views"], ["sequence", "linked-list"])
+        self.assertEqual(payload["items"][0]["value"], "7")
+        self.assertEqual(payload["metadata"]["size"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
