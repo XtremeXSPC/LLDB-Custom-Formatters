@@ -19,17 +19,8 @@ from .command_helpers import (
     unsupported_layout_message,
 )
 from .helpers import g_config
-from .schema_export import schema_payload_to_json, serialize_extracted_structure
-from .structure_models import extract_structure_model
-
-
-def _safe_type_name(valobj):
-    """Return a value type name without propagating LLDB lookup failures."""
-
-    try:
-        return valobj.GetTypeName()
-    except Exception:
-        return None
+from .schema_export import schema_payload_to_json
+from .schema_snapshot import SchemaSnapshotError, build_schema_payload
 
 
 def formatter_export_json_command(debugger, command, result, internal_dict):
@@ -54,26 +45,15 @@ def formatter_export_json_command(debugger, command, result, internal_dict):
     if not valobj:
         return
 
-    model = extract_structure_model(
-        valobj,
-        max_items=g_config.visualization_max_nodes,
-    )
-    structure_kind = model.detected_kind
-    extraction = model.extraction
-    if extraction is None:
-        result.SetError(unsupported_layout_message(structure_kind or "structure"))
-        return
-
     try:
-        payload = serialize_extracted_structure(
-            extraction,
-            structure_kind=structure_kind,
-            type_name=_safe_type_name(valobj),
+        payload = build_schema_payload(
+            valobj,
             variable_name=var_name,
+            max_items=g_config.visualization_max_nodes,
         )
         json_text = schema_payload_to_json(payload)
-    except TypeError:
-        result.SetError(unsupported_layout_message(structure_kind or "structure"))
+    except SchemaSnapshotError as error:
+        result.SetError(unsupported_layout_message(error.structure_kind))
         return
 
     if len(args) == 1:

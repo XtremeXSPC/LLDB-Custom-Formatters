@@ -31,12 +31,12 @@ from .extraction import (
 )
 from .helpers import debug_print, g_config, get_raw_pointer
 from .model_traversal import traverse_extracted_tree_addresses
-from .schema_export import serialize_extracted_structure
 from .schema_renderers import (
     build_graph_renderer_payload_from_schema,
     build_list_renderer_payload_from_schema,
     build_tree_renderer_payload_from_schema,
 )
+from .schema_snapshot import build_schema_payload_from_extraction
 from .structure_models import extract_structure_model
 from .visualization_options import create_tree_traversal_strategy, parse_graph_render_mode
 
@@ -89,10 +89,9 @@ def _extract_visualization_structure(valobj, expected_type):
 def _schema_payload_for_visualizer(valobj, extraction):
     """Serialize one extraction result with the selected variable metadata."""
 
-    return serialize_extracted_structure(
+    return build_schema_payload_from_extraction(
         extraction,
-        type_name=valobj.GetTypeName(),
-        variable_name=valobj.GetName(),
+        valobj=valobj,
     )
 
 
