@@ -37,6 +37,11 @@ from .helpers import (
     get_value_summary,
     should_use_colors,
 )
+from .model_traversal import (
+    extracted_tree_child_addresses,
+    traverse_extracted_tree_addresses,
+    traverse_extracted_tree_values,
+)
 from .registry import register_summary, register_synthetic
 from .renderers import render_tree_dot
 from .schema_adapters import (
@@ -87,141 +92,6 @@ def _collect_tree_nodes_by_address(root_ptr, wanted_addresses=None):
             stack.append(child_ptr)
 
     return nodes_by_address
-
-
-def _extracted_tree_child_addresses(node):
-    """Return child addresses from an extracted tree node in semantic order."""
-
-    addresses = []
-    if getattr(node, "left_child", 0):
-        addresses.append(node.left_child)
-    if getattr(node, "right_child", 0):
-        addresses.append(node.right_child)
-
-    seen = set(addresses)
-    for child_address in node.children:
-        if child_address in seen:
-            continue
-        addresses.append(child_address)
-        seen.add(child_address)
-    return addresses
-
-
-def _schedule_extracted_tree_frames(order, node, depth):
-    """Return traversal stack frames for one extracted tree node."""
-
-    visit_frame = ("visit", node.address, depth)
-    children = _extracted_tree_child_addresses(node)
-
-    if order == "preorder":
-        frames = [("enter", child, depth + 1) for child in reversed(children)]
-        frames.append(visit_frame)
-        return frames
-
-    if order == "postorder":
-        frames = [visit_frame]
-        frames.extend(("enter", child, depth + 1) for child in reversed(children))
-        return frames
-
-    if node.left_child or node.right_child:
-        frames = []
-        if node.right_child:
-            frames.append(("enter", node.right_child, depth + 1))
-        frames.append(visit_frame)
-        if node.left_child:
-            frames.append(("enter", node.left_child, depth + 1))
-        return frames
-
-    frames = [("enter", child, depth + 1) for child in reversed(children[1:])]
-    frames.append(visit_frame)
-    if children:
-        frames.append(("enter", children[0], depth + 1))
-    return frames
-
-
-def _traverse_extracted_tree_values(extraction, order, max_items):
-    """Traverse an extracted tree model without requiring live LLDB node pointers."""
-
-    nodes_by_address = {node.address: node for node in extraction.nodes}
-    root_address = extraction.root_address
-    if root_address == 0 and extraction.nodes:
-        root_address = extraction.nodes[0].address
-    if root_address == 0 or root_address not in nodes_by_address:
-        return [], {"truncated": False, "depth_limited": False}
-
-    values = []
-    visited = set()
-    depth_limited = False
-    limit_reached = False
-    stack = [("enter", root_address, 0)]
-
-    while stack:
-        if max_items is not None and len(values) >= max_items:
-            limit_reached = True
-            break
-
-        state, node_address, depth = stack.pop()
-        if state == "visit":
-            values.append(nodes_by_address[node_address].value)
-            continue
-
-        if node_address == 0 or node_address not in nodes_by_address:
-            continue
-        if depth > g_config.tree_max_depth:
-            depth_limited = True
-            continue
-        if node_address in visited:
-            if max_items is None or len(values) < max_items:
-                values.append(SUMMARY_CYCLE_MARKER)
-            continue
-        visited.add(node_address)
-
-        node = nodes_by_address[node_address]
-        for frame in _schedule_extracted_tree_frames(order, node, depth):
-            stack.append(frame)
-
-    return values, {
-        "truncated": limit_reached or depth_limited,
-        "depth_limited": depth_limited,
-    }
-
-
-def _traverse_extracted_tree_addresses(extraction, order, max_items=None):
-    """Return normalized tree node addresses in one configured traversal order."""
-
-    nodes_by_address = {node.address: node for node in extraction.nodes}
-    root_address = extraction.root_address
-    if root_address == 0 and extraction.nodes:
-        root_address = extraction.nodes[0].address
-    if root_address == 0 or root_address not in nodes_by_address:
-        return []
-
-    addresses = []
-    visited = set()
-    stack = [("enter", root_address, 0)]
-
-    while stack:
-        if max_items is not None and len(addresses) >= max_items:
-            break
-
-        state, node_address, depth = stack.pop()
-        if state == "visit":
-            addresses.append(node_address)
-            continue
-
-        if node_address == 0 or node_address not in nodes_by_address:
-            continue
-        if depth > g_config.tree_max_depth:
-            continue
-        if node_address in visited:
-            continue
-        visited.add(node_address)
-
-        node = nodes_by_address[node_address]
-        for frame in _schedule_extracted_tree_frames(order, node, depth):
-            stack.append(frame)
-
-    return addresses
 
 
 @register_synthetic(r"^(Custom|My)?(Binary)?Tree<.*>$")
@@ -339,7 +209,7 @@ def format_tree_summary_from_extraction(extraction):
     if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
         values, metadata = strategy.traverse(root_node_ptr, g_config.summary_max_items)
     else:
-        values, metadata = _traverse_extracted_tree_values(
+        values, metadata = traverse_extracted_tree_values(
             extraction,
             strategy_name,
             g_config.summary_max_items,
@@ -461,7 +331,7 @@ def _render_preorder_extracted_tree_lines(extraction, result):
         result.AppendMessage(f"{branch_prefix}{C_YELLOW}{node.value}{C_RESET}")
         rendered = True
 
-        children = _extracted_tree_child_addresses(node)
+        children = extracted_tree_child_addresses(node)
         child_prefix = f"{prefix}{'    ' if is_last else '│   '}"
         for index in range(len(children) - 1, -1, -1):
             stack.append((children[index], child_prefix, index == len(children) - 1, depth + 1))
@@ -513,7 +383,7 @@ def _render_pptree(tree_val, result, order):
     if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
         values, metadata = strategy.traverse(root_node_ptr, max_items=g_config.summary_max_items)
     else:
-        values, metadata = _traverse_extracted_tree_values(
+        values, metadata = traverse_extracted_tree_values(
             extraction,
             order,
             g_config.summary_max_items,
@@ -668,7 +538,7 @@ def export_tree_command(debugger, command, result, internal_dict):
         if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
             traversal_addresses = strategy.ordered_addresses(root_node_ptr)
         else:
-            traversal_addresses = _traverse_extracted_tree_addresses(
+            traversal_addresses = traverse_extracted_tree_addresses(
                 extraction,
                 traversal_order,
             )

@@ -558,13 +558,17 @@ class TestWebVisualizer(unittest.TestCase):
         )
 
         html = generate_tree_visualization_html(
-            MockSBValue(name="plugin_tree", type_name="PluginWebTree<int>")
+            MockSBValue(name="plugin_tree", type_name="PluginWebTree<int>"),
+            traversal_name="inorder",
         )
 
         self.assertIsNotNone(html)
         self.assertIn("<th>Root Address</th><td>0x20</td>", html)
+        self.assertIn('"label": "1: 1"', html)
+        self.assertIn('"label": "2: 2"', html)
+        self.assertIn('"label": "3: 3"', html)
         self.assertIn('"slot": "left"', html)
-        self.assertIn("<th>Traversal</th><td>preorder</td>", html)
+        self.assertIn("<th>Traversal</th><td>inorder</td>", html)
 
     def test_graph_visualization_html_supports_custom_extractor_models(self):
         """Ensure graph HTML generation can consume plugin custom extractors."""

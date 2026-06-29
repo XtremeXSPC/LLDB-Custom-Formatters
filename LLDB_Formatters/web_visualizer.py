@@ -30,7 +30,8 @@ from .extraction import (
     ExtractedTreeStructure,
     extract_supported_structure,
 )
-from .helpers import debug_print, g_config
+from .helpers import debug_print, g_config, get_raw_pointer
+from .model_traversal import traverse_extracted_tree_addresses
 from .schema_export import serialize_extracted_structure
 from .schema_renderers import (
     build_graph_renderer_payload_from_schema,
@@ -272,12 +273,18 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
         traversal_name,
         default_mode=g_config.tree_traversal_strategy,
     )
-    if root_ptr:
+    if root_ptr and get_raw_pointer(root_ptr) != 0:
         strategy, _ = create_tree_traversal_strategy(
             resolved_traversal_name,
             default_mode=g_config.tree_traversal_strategy,
         )
         traversal_addresses = strategy.ordered_addresses(root_ptr)
+    else:
+        traversal_addresses = traverse_extracted_tree_addresses(
+            extracted_tree,
+            resolved_traversal_name,
+            _visualization_node_limit(),
+        )
 
     schema_payload = _schema_payload_for_visualizer(valobj, extracted_tree)
     tree_data = build_tree_renderer_payload_from_schema(
