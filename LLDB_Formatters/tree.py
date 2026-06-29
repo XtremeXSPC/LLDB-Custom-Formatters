@@ -384,10 +384,60 @@ def _render_preorder_tree_lines(root_ptr, result):
             stack.append((children[index], child_prefix, index == len(children) - 1, depth + 1))
 
 
+def _render_preorder_extracted_tree_lines(extraction, result):
+    """Render a normalized tree model as an ASCII diagram."""
+
+    nodes_by_address = {node.address: node for node in extraction.nodes}
+    root_address = extraction.root_address
+    if root_address == 0 and extraction.nodes:
+        root_address = extraction.nodes[0].address
+    if root_address == 0 or root_address not in nodes_by_address:
+        return False
+
+    use_colors = should_use_colors()
+    C_RED = Colors.RED if use_colors else ""
+    C_YELLOW = Colors.YELLOW if use_colors else ""
+    C_RESET = Colors.RESET if use_colors else ""
+
+    rendered = False
+    visited_addrs = set()
+    stack = [(root_address, "", True, 0)]
+
+    while stack:
+        node_address, prefix, is_last, depth = stack.pop()
+        if node_address == 0 or node_address not in nodes_by_address:
+            continue
+
+        branch_prefix = f"{prefix}{'└── ' if is_last else '├── '}"
+        if depth > g_config.tree_max_depth:
+            result.AppendMessage(f"{branch_prefix}{C_RED}[depth limit]{C_RESET}")
+            rendered = True
+            continue
+        if node_address in visited_addrs:
+            result.AppendMessage(f"{branch_prefix}{C_RED}{SUMMARY_CYCLE_MARKER}{C_RESET}")
+            rendered = True
+            continue
+        visited_addrs.add(node_address)
+
+        node = nodes_by_address[node_address]
+        result.AppendMessage(f"{branch_prefix}{C_YELLOW}{node.value}{C_RESET}")
+        rendered = True
+
+        children = _extracted_tree_child_addresses(node)
+        child_prefix = f"{prefix}{'    ' if is_last else '│   '}"
+        for index in range(len(children) - 1, -1, -1):
+            stack.append((children[index], child_prefix, index == len(children) - 1, depth + 1))
+
+    return rendered
+
+
 def _render_pptree(tree_val, result, order):
     """Render one tree using the requested traversal mode."""
 
-    extraction = extract_tree_structure(tree_val)
+    _, extraction = extract_supported_structure(tree_val)
+    if not isinstance(extraction, ExtractedTreeStructure):
+        result.SetError(unsupported_layout_message("tree"))
+        return
     if extraction.error_message:
         result.SetError(unsupported_layout_message("tree"))
         return
@@ -406,7 +456,10 @@ def _render_pptree(tree_val, result, order):
 
     # For 'preorder', we draw the tree visually.
     if order == "preorder":
-        _render_preorder_tree_lines(root_node_ptr, result)
+        if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
+            _render_preorder_tree_lines(root_node_ptr, result)
+        elif not _render_preorder_extracted_tree_lines(extraction, result):
+            result.AppendMessage("[]")
         return
 
     # For other orders, we use the corresponding strategy to get a sequential list.
@@ -419,7 +472,14 @@ def _render_pptree(tree_val, result, order):
         return
 
     # Use a large number for max_items to get the full list for printing.
-    values, metadata = strategy.traverse(root_node_ptr, max_items=g_config.summary_max_items)
+    if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
+        values, metadata = strategy.traverse(root_node_ptr, max_items=g_config.summary_max_items)
+    else:
+        values, metadata = _traverse_extracted_tree_values(
+            extraction,
+            order,
+            g_config.summary_max_items,
+        )
 
     if not values:
         result.AppendMessage("[]")

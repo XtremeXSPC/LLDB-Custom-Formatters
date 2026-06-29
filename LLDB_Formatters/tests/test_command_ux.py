@@ -33,7 +33,12 @@ from LLDB_Formatters.graph import export_graph_command
 from LLDB_Formatters.json_export import formatter_export_json_command
 from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import export_tree_command, pptree_command, pptree_preorder_command
+from LLDB_Formatters.tree import (
+    _render_pptree,
+    export_tree_command,
+    pptree_command,
+    pptree_preorder_command,
+)
 from LLDB_Formatters.web_visualizer import (
     export_graph_web_command,
     export_list_web_command,
@@ -100,6 +105,32 @@ def _make_right_skewed_tree(depth):
             {"left": None, "right": current, "value": MockSBValue(value)},
         )
     return current
+
+
+def _make_plugin_tree_extraction():
+    """Build a normalized binary tree model without live LLDB node pointers."""
+
+    return ExtractedTreeStructure(
+        diagnostics=ExtractionDiagnostics("tree"),
+        size=3,
+        root_address=0x20,
+        child_mode="binary",
+        nodes=[
+            TreeNode(
+                address=0x20,
+                value="2",
+                children=[0x10, 0x30],
+                left_child=0x10,
+                right_child=0x30,
+            ),
+            TreeNode(address=0x10, value="1"),
+            TreeNode(address=0x30, value="3"),
+        ],
+        edges=[
+            TreeEdge(source=0x20, target=0x10),
+            TreeEdge(source=0x20, target=0x30),
+        ],
+    )
 
 
 class TestCommandUX(unittest.TestCase):
@@ -317,6 +348,42 @@ class TestCommandUX(unittest.TestCase):
         rendered = "\n".join(result.messages)
         self.assertIsNone(result.error)
         self.assertNotIn("\x1b[", rendered)
+
+    def test_pptree_preorder_supports_custom_extractor_models(self):
+        """Ensure pptree can draw plugin-provided tree models."""
+
+        extraction = _make_plugin_tree_extraction()
+        tree_value = MockSBValue(name="plugin_tree", type_name="PluginTree<int>")
+        result = MockResult()
+
+        with patch(
+            "LLDB_Formatters.tree.extract_supported_structure",
+            return_value=("unit_test_tree", extraction),
+        ):
+            _render_pptree(tree_value, result, "preorder")
+
+        rendered = "\n".join(result.messages)
+        self.assertIsNone(result.error)
+        self.assertIn("PluginTree<int>", result.messages[0])
+        self.assertIn("2", rendered)
+        self.assertIn("1", rendered)
+        self.assertIn("3", rendered)
+
+    def test_pptree_inorder_supports_custom_extractor_models(self):
+        """Ensure pptree can linearize plugin-provided tree models."""
+
+        extraction = _make_plugin_tree_extraction()
+        tree_value = MockSBValue(name="plugin_tree", type_name="PluginTree<int>")
+        result = MockResult()
+
+        with patch(
+            "LLDB_Formatters.tree.extract_supported_structure",
+            return_value=("unit_test_tree", extraction),
+        ):
+            _render_pptree(tree_value, result, "inorder")
+
+        self.assertIsNone(result.error)
+        self.assertEqual(result.messages[-1], "[1 -> 2 -> 3]")
 
     def test_formatter_config_usage_is_normalized(self):
         """Ensure formatter_config reports a normalized usage string."""
