@@ -186,6 +186,44 @@ def _traverse_extracted_tree_values(extraction, order, max_items):
     }
 
 
+def _traverse_extracted_tree_addresses(extraction, order, max_items=None):
+    """Return normalized tree node addresses in one configured traversal order."""
+
+    nodes_by_address = {node.address: node for node in extraction.nodes}
+    root_address = extraction.root_address
+    if root_address == 0 and extraction.nodes:
+        root_address = extraction.nodes[0].address
+    if root_address == 0 or root_address not in nodes_by_address:
+        return []
+
+    addresses = []
+    visited = set()
+    stack = [("enter", root_address, 0)]
+
+    while stack:
+        if max_items is not None and len(addresses) >= max_items:
+            break
+
+        state, node_address, depth = stack.pop()
+        if state == "visit":
+            addresses.append(node_address)
+            continue
+
+        if node_address == 0 or node_address not in nodes_by_address:
+            continue
+        if depth > g_config.tree_max_depth:
+            continue
+        if node_address in visited:
+            continue
+        visited.add(node_address)
+
+        node = nodes_by_address[node_address]
+        for frame in _schedule_extracted_tree_frames(order, node, depth):
+            stack.append(frame)
+
+    return addresses
+
+
 @register_synthetic(r"^(Custom|My)?(Binary)?Tree<.*>$")
 class TreeProvider:
     """Expose tree nodes as ordered synthetic children in the variable view."""
@@ -626,8 +664,14 @@ def export_tree_command(debugger, command, result, internal_dict):
 
     traversal_addresses = None
     root_node_ptr = extraction.root_ptr
-    if should_annotate and root_node_ptr:
-        traversal_addresses = strategy.ordered_addresses(root_node_ptr)
+    if should_annotate:
+        if root_node_ptr and get_raw_pointer(root_node_ptr) != 0:
+            traversal_addresses = strategy.ordered_addresses(root_node_ptr)
+        else:
+            traversal_addresses = _traverse_extracted_tree_addresses(
+                extraction,
+                traversal_order,
+            )
 
     dot_content = render_tree_dot(extraction, traversal_order=traversal_addresses)
 

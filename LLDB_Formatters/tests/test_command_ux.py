@@ -625,7 +625,7 @@ class TestCommandUX(unittest.TestCase):
                 self.assertEqual(result.error, "Graph layout is unsupported.")
 
     def test_export_tree_supports_custom_extractor_models(self):
-        """Ensure export_tree can render plugin-provided tree models."""
+        """Ensure export_tree can annotate plugin-provided tree models."""
 
         plugin = register_plugin("unit_test_export_tree_plugin", "0.1.0")
 
@@ -668,13 +668,15 @@ class TestCommandUX(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=".") as tmpdir:
             output_path = f"{tmpdir}/tree.dot"
             result = MockResult()
-            export_tree_command(debugger, f"plugin_tree {output_path}", result, {})
+            export_tree_command(debugger, f"plugin_tree {output_path} inorder", result, {})
             with open(output_path, "r", encoding="utf-8") as dot_file:
                 dot_content = dot_file.read()
 
         self.assertIsNone(result.error)
         self.assertIn("Successfully exported tree", "\n".join(result.messages))
-        self.assertIn('Node_0x20 [label="2"];', dot_content)
+        self.assertIn('Node_0x10 [label="1: 1"];', dot_content)
+        self.assertIn('Node_0x20 [label="2: 2"];', dot_content)
+        self.assertIn('Node_0x30 [label="3: 3"];', dot_content)
         self.assertIn("Node_0x20:sw -> Node_0x10:n;", dot_content)
         self.assertIn("Node_0x20:se -> Node_0x30:n;", dot_content)
 
