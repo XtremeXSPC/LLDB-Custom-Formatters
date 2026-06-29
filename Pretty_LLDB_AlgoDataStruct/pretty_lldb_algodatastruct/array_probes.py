@@ -203,9 +203,11 @@ def probe_array_storage(value):
     gap_end_field, _ = _child_match(value, ("gap_end_", "gap_end"))
     inline_storage_field, _ = _child_match(value, ("storage_", "storage", "data_"))
 
+    has_ring_storage = (data_field or inline_storage_field) and logical_start_field
+
     if gap_begin_field and gap_end_field:
         kind = ArrayStorageKind.GAP
-    elif data_field and logical_start_field and size_field and capacity_field:
+    elif has_ring_storage and size_field:
         kind = ArrayStorageKind.RING
     elif data_field and size_field:
         kind = ArrayStorageKind.CONTIGUOUS
@@ -300,6 +302,8 @@ def snapshot_array_storage(value, *, max_items=None):
     visible_declared_size = declared_size
     if visible_declared_size is None:
         visible_declared_size = _safe_child_count(visible_source)
+    if probe.kind == ArrayStorageKind.RING and capacity is None:
+        capacity = _safe_child_count(visible_source) or visible_declared_size
     if probe.kind == ArrayStorageKind.RING and capacity is not None:
         child_limit = capacity
     else:

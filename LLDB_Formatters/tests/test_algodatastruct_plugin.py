@@ -69,7 +69,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
         entries = _plugin_entries()
 
         self.assertIn(PLUGIN_NAME, plugin_names)
-        self.assertEqual(len(entries), 6)
+        self.assertEqual(len(entries), 9)
         self.assertTrue(
             any(
                 entry["type"] == "summary"
@@ -108,6 +108,29 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                 and _entry_matches_type(
                     entry,
                     "ads::arrays::DynamicArray<int>",
+                )
+                and entry["function_path"]
+                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                for entry in entries
+            )
+        )
+        self.assertTrue(
+            any(
+                entry["type"] == "synthetic"
+                and _entry_matches_type(
+                    entry,
+                    "ads::stacks::LinkedStack<int>",
+                )
+                and entry["class_path"] == "LLDB_Formatters.linear.LinearProvider"
+                for entry in entries
+            )
+        )
+        self.assertTrue(
+            any(
+                entry["type"] == "summary"
+                and _entry_matches_type(
+                    entry,
+                    "ads::queues::CircularArrayQueue<int>",
                 )
                 and entry["function_path"]
                 == "LLDB_Formatters.plugin_api.structure_summary_provider"

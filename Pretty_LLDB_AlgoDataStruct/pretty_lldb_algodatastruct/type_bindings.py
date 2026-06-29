@@ -17,6 +17,11 @@ LINEAR_CONTAINER_REGEX = (
     r"(?:SinglyLinkedList|DoublyLinkedList)<.*>$"
 )
 
+LINKED_ADT_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:(?:stacks|queues)::)?)?"
+    r"(?:LinkedStack|LinkedQueue)<.*>$"
+)
+
 TREE_CONTAINER_REGEX = (
     r"^(?:(?:ads|AlgoDataStruct)::(?:trees::)?)?"
     r"(?:BinarySearchTree|AVLTree|RedBlackTree|CompleteBinaryTree)<.*>$"
@@ -32,6 +37,12 @@ ARRAY_SEQUENCE_REGEX = (
     r"(?:ArrayView|CircularArray|DynamicArray|GapBuffer|StaticArray|StaticVector)<.*>$"
 )
 
+STORAGE_SEQUENCE_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:(?:stacks|queues|heaps)::)?)?"
+    r"(?:ArrayStack|StaticStack|CircularArrayQueue|StaticQueue|CircularArrayDeque|"
+    r"PriorityQueue|MaxHeap|MinHeap|DAryHeap|MaxDAryHeap|MinDAryHeap)<.*>$"
+)
+
 
 def register_type_bindings(plugin):
     """Register AlgoDataStruct formatter bindings and return their entries."""
@@ -44,6 +55,16 @@ def register_type_bindings(plugin):
         ),
         register_synthetic_binding(
             LINEAR_CONTAINER_REGEX,
+            "LLDB_Formatters.linear.LinearProvider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            LINKED_ADT_REGEX,
+            "LLDB_Formatters.linear.linear_container_summary_provider",
+            source_plugin=plugin,
+        ),
+        register_synthetic_binding(
+            LINKED_ADT_REGEX,
             "LLDB_Formatters.linear.LinearProvider",
             source_plugin=plugin,
         ),
@@ -64,6 +85,11 @@ def register_type_bindings(plugin):
         ),
         register_summary_binding(
             ARRAY_SEQUENCE_REGEX,
+            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            STORAGE_SEQUENCE_REGEX,
             "LLDB_Formatters.plugin_api.structure_summary_provider",
             source_plugin=plugin,
         ),

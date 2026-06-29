@@ -122,6 +122,29 @@ class TestAlgoDataStructArrayProbes(unittest.TestCase):
         self.assertEqual(snapshot.declared_size, 2)
         self.assertEqual(_values(snapshot), ["1", "2"])
 
+    def test_static_queue_probe_materializes_ring_inline_storage(self):
+        """Ensure inline circular buffers use logical front ordering."""
+
+        queue_value = MockSBValue(
+            children={
+                "storage_": MockSBValueContainer(
+                    [MockSBValue(99), MockSBValue(10), MockSBValue(20), MockSBValue(30)]
+                ),
+                "front_": MockSBValue(1),
+                "size_": MockSBValue(3),
+            },
+            type_name="ads::queues::StaticQueue<int, 4>",
+        )
+
+        probe = probe_array_storage(queue_value)
+        snapshot = snapshot_array_storage(queue_value)
+
+        self.assertEqual(probe.kind, ArrayStorageKind.RING)
+        self.assertEqual(probe.inline_storage_field, "storage_")
+        self.assertEqual(snapshot.capacity, 4)
+        self.assertEqual(snapshot.logical_start, 1)
+        self.assertEqual(_values(snapshot), ["10", "20", "30"])
+
 
 if __name__ == "__main__":
     unittest.main()

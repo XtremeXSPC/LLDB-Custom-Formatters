@@ -186,6 +186,92 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
         self.assertEqual(payload["items"][0]["value"], "7")
         self.assertEqual(payload["metadata"]["size"], 2)
 
+    def test_extracts_array_stack_from_top_when_complete(self):
+        """Ensure stack storage uses LIFO display order when fully materialized."""
+
+        stack_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(10), MockSBValue(20), MockSBValue(30)]
+                ),
+                "size_": MockSBValue(3),
+                "capacity_": MockSBValue(8),
+            },
+            type_name="ads::stacks::ArrayStack<int>",
+        )
+
+        kind, extraction = extract_supported_structure(stack_value)
+        summary = _strip_ansi(structure_summary_provider(stack_value, {}))
+
+        self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
+        self.assertEqual(_value_texts(extraction), ["30", "20", "10"])
+        self.assertEqual(extraction.head_field, "data_")
+        self.assertIn("size = 3, [30 -> 20 -> 10]", summary)
+
+    def test_extracts_static_queue_inline_ring_storage(self):
+        """Ensure static queues preserve logical FIFO order."""
+
+        queue_value = MockSBValue(
+            children={
+                "storage_": MockSBValueContainer(
+                    [MockSBValue(99), MockSBValue(10), MockSBValue(20), MockSBValue(30)]
+                ),
+                "front_": MockSBValue(1),
+                "size_": MockSBValue(3),
+            },
+            type_name="ads::queues::StaticQueue<int, 4>",
+        )
+
+        kind, extraction = extract_supported_structure(queue_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
+        self.assertEqual(_value_texts(extraction), ["10", "20", "30"])
+        self.assertEqual(extraction.head_field, "storage_")
+
+    def test_extracts_circular_array_queue_storage(self):
+        """Ensure dynamic circular queues preserve logical FIFO order."""
+
+        queue_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(100), MockSBValue(200), MockSBValue(10), MockSBValue(20)]
+                ),
+                "front_": MockSBValue(2),
+                "rear_": MockSBValue(1),
+                "size_": MockSBValue(3),
+                "capacity_": MockSBValue(4),
+            },
+            type_name="ads::queues::CircularArrayQueue<int>",
+        )
+
+        kind, extraction = extract_supported_structure(queue_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
+        self.assertEqual(_value_texts(extraction), ["10", "20", "100"])
+
+    def test_extracts_priority_queue_heap_storage(self):
+        """Ensure priority queues expose their heap array storage."""
+
+        heap_value = MockSBValue(
+            children={
+                "data_": MockSBValueContainer(
+                    [MockSBValue(50), MockSBValue(30), MockSBValue(40)]
+                ),
+                "size_": MockSBValue(3),
+            },
+            type_name="ads::arrays::DynamicArray<int>",
+        )
+        queue_value = MockSBValue(
+            children={"heap_": heap_value},
+            type_name="ads::queues::PriorityQueue<int>",
+        )
+
+        kind, extraction = extract_supported_structure(queue_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
+        self.assertEqual(_value_texts(extraction), ["50", "30", "40"])
+        self.assertEqual(extraction.head_field, "heap_")
+
 
 if __name__ == "__main__":
     unittest.main()
