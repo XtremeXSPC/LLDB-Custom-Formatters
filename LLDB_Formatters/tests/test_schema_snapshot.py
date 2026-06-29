@@ -16,11 +16,14 @@ from unittest.mock import patch
 
 from LLDB_Formatters.extraction import ExtractedLinearStructure, LinearNode
 from LLDB_Formatters.schema_snapshot import (
+    SchemaSnapshot,
+    SchemaSnapshotResult,
     SchemaSnapshotValidationError,
     UnsupportedSchemaModelError,
     build_schema_payload,
     build_schema_payload_from_extraction,
     build_schema_snapshot,
+    build_schema_snapshot_result,
     safe_display_name,
     safe_type_name,
 )
@@ -96,6 +99,59 @@ class TestSchemaSnapshot(unittest.TestCase):
 
         self.assertEqual(payload["display_name"], "numbers_alias")
         self.assertEqual(payload["identity"]["display_name"], "numbers_alias")
+
+    def test_build_schema_snapshot_result_wraps_successful_snapshot(self):
+        """Ensure bridge callers can consume a non-throwing success envelope."""
+
+        value = MockSBValue(name="numbers", type_name="NumberList<int>")
+
+        with patch(
+            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            return_value=StructureModel("linear", "linear", _linear_extraction()),
+        ):
+            result = build_schema_snapshot_result(value)
+
+        self.assertTrue(result.ok)
+        self.assertIsNotNone(result.snapshot)
+        self.assertIsNone(result.error)
+        self.assertEqual(result.schema_payload["structure_kind"], "linear")
+        self.assertIs(result.require_snapshot(), result.snapshot)
+        self.assertEqual(
+            result.as_payload()["snapshot"]["display_name"],
+            "numbers",
+        )
+
+    def test_build_schema_snapshot_result_wraps_unsupported_models(self):
+        """Ensure bridge callers receive structured diagnostics on failure."""
+
+        value = MockSBValue(name="broken", type_name="BrokenTree<int>")
+
+        with patch(
+            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            return_value=StructureModel("tree", None, None),
+        ):
+            result = build_schema_snapshot_result(value)
+
+        self.assertFalse(result.ok)
+        self.assertIsNone(result.snapshot)
+        self.assertIsNone(result.schema_payload)
+        self.assertEqual(result.error_payload["code"], "unsupported_schema_model")
+        self.assertEqual(result.error_payload["structure_kind"], "tree")
+        self.assertIsNone(result.as_payload()["snapshot"])
+        with self.assertRaises(UnsupportedSchemaModelError):
+            result.require_snapshot()
+
+    def test_schema_snapshot_result_requires_one_outcome(self):
+        """Ensure invalid result envelopes fail immediately in tests and callers."""
+
+        with self.assertRaises(ValueError):
+            SchemaSnapshotResult()
+
+        with self.assertRaises(ValueError):
+            SchemaSnapshotResult(
+                snapshot=SchemaSnapshot("linear", "linear", {"structure_kind": "linear"}),
+                error=UnsupportedSchemaModelError("bad"),
+            )
 
     def test_build_schema_payload_from_extraction_handles_lldb_metadata_failures(self):
         """Ensure debugger metadata failures do not block valid snapshots."""

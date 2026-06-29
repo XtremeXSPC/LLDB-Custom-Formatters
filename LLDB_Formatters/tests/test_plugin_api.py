@@ -37,7 +37,10 @@ from LLDB_Formatters.plugin_api import (
     ExtractedMatrixStructure as PluginAPIExtractedMatrixStructure,
     ExtractedTableStructure as PluginAPIExtractedTableStructure,
     MatrixCell as PluginAPIMatrixCell,
+    SchemaSnapshot as PluginAPISchemaSnapshot,
+    SchemaSnapshotResult as PluginAPISchemaSnapshotResult,
     TableEntry as PluginAPITableEntry,
+    build_schema_snapshot_result as plugin_api_build_schema_snapshot_result,
     get_registered_plugins,
     register_linear_container_adapter,
     register_linear_node_adapter,
@@ -387,6 +390,18 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIs(PluginAPITableEntry, TableEntry)
         self.assertIs(PluginAPIExtractedMatrixStructure, ExtractedMatrixStructure)
         self.assertIs(PluginAPIMatrixCell, MatrixCell)
+
+    def test_plugin_api_exports_schema_snapshot_bridge(self):
+        """Ensure plugins can import the extension-facing snapshot bridge."""
+
+        import LLDB_Formatters.schema_snapshot as schema_snapshot
+
+        self.assertIs(PluginAPISchemaSnapshot, schema_snapshot.SchemaSnapshot)
+        self.assertIs(PluginAPISchemaSnapshotResult, schema_snapshot.SchemaSnapshotResult)
+        self.assertIs(
+            plugin_api_build_schema_snapshot_result,
+            schema_snapshot.build_schema_snapshot_result,
+        )
 
     def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):
         """Ensure a plugin module can register bindings and adapters publicly."""

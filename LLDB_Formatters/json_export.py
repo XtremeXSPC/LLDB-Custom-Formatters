@@ -20,7 +20,7 @@ from .command_helpers import (
 )
 from .helpers import g_config
 from .schema_export import schema_payload_to_json
-from .schema_snapshot import SchemaSnapshotError, build_schema_payload
+from .schema_snapshot import build_schema_snapshot_result
 
 
 def formatter_export_json_command(debugger, command, result, internal_dict):
@@ -45,16 +45,15 @@ def formatter_export_json_command(debugger, command, result, internal_dict):
     if not valobj:
         return
 
-    try:
-        payload = build_schema_payload(
-            valobj,
-            variable_name=var_name,
-            max_items=g_config.visualization_max_nodes,
-        )
-        json_text = schema_payload_to_json(payload)
-    except SchemaSnapshotError as error:
-        result.SetError(unsupported_layout_message(error.structure_kind))
+    snapshot_result = build_schema_snapshot_result(
+        valobj,
+        variable_name=var_name,
+        max_items=g_config.visualization_max_nodes,
+    )
+    if not snapshot_result.ok:
+        result.SetError(unsupported_layout_message(snapshot_result.error.structure_kind))
         return
+    json_text = schema_payload_to_json(snapshot_result.schema_payload)
 
     if len(args) == 1:
         result.AppendMessage(json_text)

@@ -32,6 +32,7 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.graph import export_graph_command
 from LLDB_Formatters.json_export import formatter_export_json_command
 from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
+from LLDB_Formatters.schema_snapshot import SchemaSnapshotResult, UnsupportedSchemaModelError
 from LLDB_Formatters.structure_models import StructureModel
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.tree import (
@@ -488,6 +489,23 @@ class TestCommandUX(unittest.TestCase):
         formatter_export_json_command(_make_debugger(), "my_list out.json extra", result, {})
 
         self.assertEqual(result.error, "Usage: formatter_export_json <variable> [file.json]")
+
+    def test_formatter_export_json_uses_snapshot_result_errors(self):
+        """Ensure JSON export keeps UX stable over the snapshot bridge."""
+
+        value = MockSBValue(name="broken_graph", type_name="BrokenGraph<int>")
+        debugger = _make_debugger(values={"broken_graph": value})
+        result = MockResult()
+
+        with patch(
+            "LLDB_Formatters.json_export.build_schema_snapshot_result",
+            return_value=SchemaSnapshotResult(
+                error=UnsupportedSchemaModelError("no graph", structure_kind="graph")
+            ),
+        ):
+            formatter_export_json_command(debugger, "broken_graph", result, {})
+
+        self.assertEqual(result.error, "Graph layout is unsupported.")
 
     def test_formatter_export_json_prints_schema_payload(self):
         """Ensure formatter_export_json can emit JSON directly to the command result."""

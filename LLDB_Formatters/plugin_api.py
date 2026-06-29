@@ -45,6 +45,17 @@ from .schema_adapters import (
     register_tree_container_adapter,
     register_tree_node_adapter,
 )
+from .schema_snapshot import (
+    SchemaSnapshot,
+    SchemaSnapshotError,
+    SchemaSnapshotResult,
+    SchemaSnapshotValidationError,
+    UnsupportedSchemaModelError,
+    build_schema_payload,
+    build_schema_payload_from_extraction,
+    build_schema_snapshot,
+    build_schema_snapshot_result,
+)
 from .structure_models import extract_structure_model, format_summary_from_model
 
 CORE_VERSION = "0.5.0.dev0"
@@ -142,10 +153,19 @@ __all__ = [
     "LinearNode",
     "MatrixCell",
     "PluginMetadata",
+    "SchemaSnapshot",
+    "SchemaSnapshotError",
+    "SchemaSnapshotResult",
+    "SchemaSnapshotValidationError",
     "TableBucket",
     "TableEntry",
     "TreeEdge",
     "TreeNode",
+    "UnsupportedSchemaModelError",
+    "build_schema_payload",
+    "build_schema_payload_from_extraction",
+    "build_schema_snapshot",
+    "build_schema_snapshot_result",
     "dereference_pointer_like",
     "get_child_member_by_names",
     "get_raw_pointer",
