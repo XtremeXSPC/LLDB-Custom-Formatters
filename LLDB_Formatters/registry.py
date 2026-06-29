@@ -12,10 +12,18 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import re
+
 # This global list stores registration information for all formatters.
 # The '__lldb_init_module' function will iterate over this list to
 # register everything with LLDB.
 FORMATTER_REGISTRY = []
+
+# Plugin-provided LLDB commands use a separate registry so command extension
+# stays explicit without mixing command entries into formatter bindings.
+COMMAND_REGISTRY = []
+
+_COMMAND_TOKEN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 
 
 def _python_object_path(value):
@@ -36,6 +44,35 @@ def _source_plugin_name(source_plugin):
     return getattr(source_plugin, "name", str(source_plugin))
 
 
+def _validate_command_token(value, description):
+    """Return a safe LLDB command/alias token or raise a precise error."""
+
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{description} must be a non-empty string.")
+    if not _COMMAND_TOKEN_RE.match(value):
+        raise ValueError(
+            f"{description} {value!r} must start with a letter or underscore "
+            "and contain only letters, digits, underscores, or hyphens."
+        )
+    return value
+
+
+def _normalize_aliases(aliases):
+    """Normalize optional command aliases into a validated tuple."""
+
+    if aliases is None:
+        return ()
+    if isinstance(aliases, str):
+        aliases = (aliases,)
+
+    normalized = tuple(
+        _validate_command_token(alias, "LLDB command alias") for alias in aliases
+    )
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("LLDB command aliases must be unique.")
+    return normalized
+
+
 def _register_formatter(entry):
     """Append one formatter registration unless an identical entry already exists."""
 
@@ -44,6 +81,56 @@ def _register_formatter(entry):
             return existing
     FORMATTER_REGISTRY.append(entry)
     return entry
+
+
+def _register_command(entry):
+    """Append one command registration unless an identical entry already exists."""
+
+    requested_names = {entry["command"], *entry["aliases"]}
+    for existing in COMMAND_REGISTRY:
+        if existing == entry:
+            return existing
+        existing_names = {existing["command"], *existing["aliases"]}
+        conflicts = requested_names & existing_names
+        if conflicts:
+            conflict_text = ", ".join(sorted(conflicts))
+            raise ValueError(f"LLDB command registration conflict: {conflict_text}.")
+
+    COMMAND_REGISTRY.append(entry)
+    return entry
+
+
+def register_command_binding(
+    command_name,
+    function_path_or_callable,
+    *,
+    aliases=(),
+    source_plugin=None,
+    description=None,
+):
+    """
+    Register a plugin-provided LLDB command for initialization-time attachment.
+
+    The command function may be provided as an LLDB-importable Python path or as
+    a callable. Aliases are optional and are installed after the command itself.
+    """
+
+    command = _validate_command_token(command_name, "LLDB command name")
+    alias_tuple = _normalize_aliases(aliases)
+    if command in alias_tuple:
+        raise ValueError("LLDB command aliases must not repeat the command name.")
+
+    function_path = _python_object_path(function_path_or_callable)
+    return _register_command(
+        {
+            "type": "command",
+            "command": command,
+            "function_path": function_path,
+            "aliases": alias_tuple,
+            "description": description or f"Command '{command}'",
+            "source_plugin": _source_plugin_name(source_plugin),
+        }
+    )
 
 
 def register_summary_binding(type_regex, function_path_or_callable, source_plugin=None):

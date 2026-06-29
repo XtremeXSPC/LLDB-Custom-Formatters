@@ -170,6 +170,32 @@ class TestCommandUX(unittest.TestCase):
         finally:
             del registry_module.FORMATTER_REGISTRY[original_size:]
 
+    def test_plugin_command_registry_is_attached_with_aliases(self):
+        """Ensure plugin command entries are installed during LLDB initialization."""
+
+        original_size = len(registry_module.COMMAND_REGISTRY)
+        try:
+            registry_module.register_command_binding(
+                "unit_plugin_command",
+                "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command",
+                aliases=("upcmd",),
+                source_plugin="UnitPlugin",
+            )
+            debugger = Mock()
+
+            formatter_package._register_plugin_commands(debugger)
+
+            debugger.HandleCommand.assert_any_call(
+                "command script add -f "
+                "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command "
+                "unit_plugin_command"
+            )
+            debugger.HandleCommand.assert_any_call(
+                "command alias upcmd unit_plugin_command"
+            )
+        finally:
+            del registry_module.COMMAND_REGISTRY[original_size:]
+
     def test_formatter_explain_usage_is_specific(self):
         """Ensure formatter_explain reports a precise usage string."""
 

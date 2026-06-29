@@ -145,6 +145,26 @@ def _register_bundled_plugins():
         print(f"  - Plugin {load_result.console_line()}")
 
 
+def _register_lldb_command(debugger, command, function_path, aliases=()):
+    """Attach one LLDB command function and its optional aliases."""
+
+    debugger.HandleCommand(f"command script add -f {function_path} {command}")
+    for alias in aliases:
+        debugger.HandleCommand(f"command alias {alias} {command}")
+
+
+def _register_plugin_commands(debugger):
+    """Attach commands contributed by loaded plugins through the public API."""
+
+    for entry in registry.COMMAND_REGISTRY:
+        _register_lldb_command(
+            debugger,
+            entry["command"],
+            entry["function_path"],
+            aliases=entry.get("aliases", ()),
+        )
+
+
 # ------------------------ LLDB MODULE INITIALIZATION ------------------------ #
 def __lldb_init_module(debugger, internal_dict):
     """
@@ -227,7 +247,10 @@ def __lldb_init_module(debugger, internal_dict):
     for command, function_path in command_map.items():
         # Safety note: both values come from the static `command_map` above.
         # Do not replace them with user-controlled strings.
-        debugger.HandleCommand(f"command script add -f {function_path} {command}")
+        _register_lldb_command(debugger, command, function_path)
+
+    # -------- REGISTER PLUGIN COMMANDS -------- #
+    _register_plugin_commands(debugger)
 
     # --------------- COMMAND ALIASES --------------- #
     debugger.HandleCommand("command alias fhelp formatter_help")

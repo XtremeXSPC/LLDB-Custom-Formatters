@@ -49,6 +49,7 @@ from LLDB_Formatters.plugin_api import (
     StructureModel as PluginAPIStructureModel,
     SupportedExtraction as PluginAPISupportedExtraction,
     TableEntry as PluginAPITableEntry,
+    WebviewSession as PluginAPIWebviewSession,
     build_graph_renderer_payload_from_schema as plugin_api_build_graph_renderer_payload,
     build_list_renderer_payload_from_schema as plugin_api_build_list_renderer_payload,
     build_matrix_renderer_payload_from_schema as plugin_api_build_matrix_renderer_payload,
@@ -60,6 +61,9 @@ from LLDB_Formatters.plugin_api import (
     get_registered_plugins,
     matches_expected_model as plugin_api_matches_expected_model,
     model_kind_for_extraction as plugin_api_model_kind_for_extraction,
+    codelldb_webview_available as plugin_api_codelldb_webview_available,
+    get_webview_session as plugin_api_get_webview_session,
+    register_command_binding,
     register_linear_container_adapter,
     register_linear_node_adapter,
     register_plugin,
@@ -71,7 +75,7 @@ from LLDB_Formatters.plugin_api import (
     structure_summary_provider,
     validate_schema_payload as plugin_api_validate_schema_payload,
 )
-from LLDB_Formatters.registry import FORMATTER_REGISTRY
+from LLDB_Formatters.registry import COMMAND_REGISTRY, FORMATTER_REGISTRY
 from LLDB_Formatters.tests.fixtures import fake_plugin
 from LLDB_Formatters.tests.mock_lldb import MockSBValue
 
@@ -135,6 +139,52 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIn(synthetic_entry, FORMATTER_REGISTRY)
         self.assertEqual(synthetic_entry["class_path"], "LLDB_Formatters.linear.LinearProvider")
         self.assertEqual(synthetic_entry["source_plugin"], plugin.name)
+
+    def test_command_binding_helper_records_plugin_source_and_aliases(self):
+        """Ensure plugins can contribute LLDB commands without private mutation."""
+
+        original_size = len(COMMAND_REGISTRY)
+        plugin = register_plugin("unit_test_command_plugin", "0.1.0")
+        try:
+            entry = register_command_binding(
+                "unit_plugin_command",
+                "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command",
+                aliases=("upcmd",),
+                source_plugin=plugin,
+                description="Unit plugin command",
+            )
+            duplicate = register_command_binding(
+                "unit_plugin_command",
+                "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command",
+                aliases=("upcmd",),
+                source_plugin=plugin,
+                description="Unit plugin command",
+            )
+
+            self.assertIs(duplicate, entry)
+            self.assertIn(entry, COMMAND_REGISTRY)
+            self.assertEqual(entry["type"], "command")
+            self.assertEqual(entry["command"], "unit_plugin_command")
+            self.assertEqual(
+                entry["function_path"],
+                "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command",
+            )
+            self.assertEqual(entry["aliases"], ("upcmd",))
+            self.assertEqual(entry["source_plugin"], plugin.name)
+            with self.assertRaises(ValueError):
+                register_command_binding(
+                    "unit_plugin_command",
+                    "LLDB_Formatters.tests.fixtures.fake_plugin.other_command",
+                    source_plugin=plugin,
+                )
+            with self.assertRaises(ValueError):
+                register_command_binding(
+                    "invalid command",
+                    "LLDB_Formatters.tests.fixtures.fake_plugin.other_command",
+                    source_plugin=plugin,
+                )
+        finally:
+            del COMMAND_REGISTRY[original_size:]
 
     def test_plugin_adapters_participate_in_schema_resolution(self):
         """Ensure plugin adapters can normalize a custom list layout."""
@@ -507,6 +557,21 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIs(
             plugin_api_build_matrix_renderer_payload,
             schema_renderers.build_matrix_renderer_payload_from_schema,
+        )
+
+    def test_plugin_api_exports_webview_session_helpers(self):
+        """Ensure interactive clients can share the stateful webview bridge."""
+
+        import LLDB_Formatters.webview_session as webview_session
+
+        self.assertIs(PluginAPIWebviewSession, webview_session.WebviewSession)
+        self.assertIs(
+            plugin_api_codelldb_webview_available,
+            webview_session.codelldb_webview_available,
+        )
+        self.assertIs(
+            plugin_api_get_webview_session,
+            webview_session.get_webview_session,
         )
 
     def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):

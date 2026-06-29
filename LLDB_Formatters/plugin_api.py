@@ -35,7 +35,11 @@ from .extraction import (
 )
 from .helpers import debug_print, g_config, get_child_member_by_names, get_value_summary
 from .pointers import dereference_pointer_like, get_raw_pointer
-from .registry import register_summary_binding, register_synthetic_binding
+from .registry import (
+    register_command_binding,
+    register_summary_binding,
+    register_synthetic_binding,
+)
 from .schema_adapters import (
     AdapterDefinition,
     register_graph_container_adapter,
@@ -82,6 +86,11 @@ from .structure_models import (
     format_summary_from_model,
     matches_expected_model,
     model_kind_for_extraction,
+)
+from .webview_session import (
+    WebviewSession,
+    codelldb_webview_available,
+    get_webview_session,
 )
 
 CORE_VERSION = "0.5.0.dev0"
@@ -197,6 +206,7 @@ __all__ = [
     "TreeEdge",
     "TreeNode",
     "UnsupportedSchemaModelError",
+    "WebviewSession",
     "build_graph_renderer_payload_from_schema",
     "build_list_renderer_payload_from_schema",
     "build_matrix_renderer_payload_from_schema",
@@ -219,6 +229,7 @@ __all__ = [
     "register_graph_node_adapter",
     "register_linear_container_adapter",
     "register_linear_node_adapter",
+    "register_command_binding",
     "register_plugin",
     "register_structure_extractor",
     "register_summary_binding",
@@ -229,4 +240,6 @@ __all__ = [
     "schema_payload_to_json",
     "structure_summary_provider",
     "validate_schema_payload",
+    "codelldb_webview_available",
+    "get_webview_session",
 ]
