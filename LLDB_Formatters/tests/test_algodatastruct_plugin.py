@@ -19,7 +19,7 @@ from LLDB_Formatters.extraction import extract_linear_structure, extract_tree_st
 from LLDB_Formatters.linear import linear_container_summary_provider
 from LLDB_Formatters.plugin_api import get_registered_plugins
 from LLDB_Formatters.registry import FORMATTER_REGISTRY
-from LLDB_Formatters.tests.mock_lldb import MockSBValue
+from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.tree import tree_summary_provider
 from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct import (
     register as register_algodatastruct_plugin,
@@ -51,6 +51,18 @@ def _entry_matches_type(entry, type_name):
     """Return whether a formatter entry regex matches a concrete C++ type name."""
 
     return re.match(entry["regex"], type_name) is not None
+
+
+def _tree_node_ptr(node):
+    """Build a pointer-like mock for ADS tree node storage."""
+
+    if node is None:
+        return MockSBValue(value=0, is_pointer=True)
+    return MockSBValue(
+        value=node.GetAddress().GetFileAddress(),
+        pointee=node,
+        is_pointer=True,
+    )
 
 
 class TestAlgoDataStructPlugin(unittest.TestCase):
@@ -285,6 +297,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
             "ads::trees::AVLTree<int>",
             "ads::trees::RedBlackTree<int>",
             "AlgoDataStruct::trees::CompleteBinaryTree<int>",
+            "ads::trees::NaryTree<int>",
         )
 
         for type_name in supported_names:
@@ -295,6 +308,67 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                 ),
                 type_name,
             )
+
+    def test_extracts_nary_tree_layout(self):
+        """Ensure ADS NaryTree child arrays normalize through plugin adapters."""
+
+        leaf1 = MockSBValue(
+            children={
+                "data": MockSBValue(20),
+                "parent_": None,
+                "children_": MockSBValueContainer([]),
+            },
+            address=0x2000,
+            type_name="ads::trees::NaryTree<int>::Node",
+        )
+        leaf2 = MockSBValue(
+            children={
+                "data": MockSBValue(30),
+                "parent_": None,
+                "children_": MockSBValueContainer([]),
+            },
+            address=0x3000,
+            type_name="ads::trees::NaryTree<int>::Node",
+        )
+        root = MockSBValue(
+            children={
+                "data": MockSBValue(10),
+                "parent_": None,
+                "children_": MockSBValueContainer(
+                    [_tree_node_ptr(leaf1), _tree_node_ptr(leaf2)]
+                ),
+            },
+            address=0x1000,
+            type_name="ads::trees::NaryTree<int>::Node",
+        )
+        tree_value = MockSBValue(
+            children={
+                "root_": _tree_node_ptr(root),
+                "size_": MockSBValue(3),
+            },
+            name="ads_nary_tree",
+            type_name="ads::trees::NaryTree<int>",
+        )
+
+        extraction = extract_tree_structure(tree_value, max_nodes=10)
+        report = format_extraction_report("ads_nary_tree", tree_value, "tree", extraction)
+        summary = _strip_ansi(tree_summary_provider(tree_value, {}))
+
+        self.assertEqual([node.value for node in extraction.nodes], ["10", "20", "30"])
+        self.assertEqual(extraction.root_field, "root_")
+        self.assertEqual(extraction.size_field, "size_")
+        self.assertEqual(extraction.value_field, "data")
+        self.assertEqual(extraction.child_mode, "nary")
+        self.assertEqual(extraction.root_address, 0x1000)
+        self.assertEqual(
+            [(edge.source, edge.target) for edge in extraction.edges],
+            [(0x1000, 0x2000), (0x1000, 0x3000)],
+        )
+        self.assertIn("size = 3", summary)
+        self.assertIn("[10 -> 20 -> 30]", summary)
+        self.assertIn("plugin_adapter", report)
+        self.assertIn("node_children -> children_", report)
+        self.assertIn(PLUGIN_NAME, report)
 
 
 if __name__ == "__main__":

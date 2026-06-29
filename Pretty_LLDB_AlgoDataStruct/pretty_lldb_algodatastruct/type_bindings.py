@@ -24,7 +24,7 @@ LINKED_ADT_REGEX = (
 
 TREE_CONTAINER_REGEX = (
     r"^(?:(?:ads|AlgoDataStruct)::(?:trees::)?)?"
-    r"(?:BinarySearchTree|AVLTree|RedBlackTree|CompleteBinaryTree)<.*>$"
+    r"(?:BinarySearchTree|AVLTree|RedBlackTree|CompleteBinaryTree|NaryTree)<.*>$"
 )
 
 GRAPH_CONTAINER_REGEX = (

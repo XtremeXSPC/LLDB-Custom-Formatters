@@ -29,6 +29,7 @@ TREE_TYPE_PATTERNS = (
     r"AVLTree",
     r"RedBlackTree",
     r"CompleteBinaryTree",
+    r"NaryTree",
 )
 
 NODE_TYPE_PATTERNS = (
@@ -76,6 +77,7 @@ TREE_NODE_ADAPTER = AdapterDefinition(
         "value": ("key_", "key", "data_", "data", "value_", "value"),
         "left": ("left_", "left"),
         "right": ("right_", "right"),
+        "children": ("children_", "children"),
     },
     required_roles=("value",),
     type_name_patterns=NODE_TYPE_PATTERNS,
