@@ -34,14 +34,27 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
 from LLDB_Formatters.plugin_api import (
     AdapterDefinition,
+    ExtractionType as PluginAPIExtractionType,
     ExtractedMatrixStructure as PluginAPIExtractedMatrixStructure,
     ExtractedTableStructure as PluginAPIExtractedTableStructure,
     MatrixCell as PluginAPIMatrixCell,
+    SchemaRendererError as PluginAPISchemaRendererError,
     SchemaSnapshot as PluginAPISchemaSnapshot,
     SchemaSnapshotResult as PluginAPISchemaSnapshotResult,
+    StructureModel as PluginAPIStructureModel,
+    SupportedExtraction as PluginAPISupportedExtraction,
     TableEntry as PluginAPITableEntry,
+    build_graph_renderer_payload_from_schema as plugin_api_build_graph_renderer_payload,
+    build_list_renderer_payload_from_schema as plugin_api_build_list_renderer_payload,
+    build_matrix_renderer_payload_from_schema as plugin_api_build_matrix_renderer_payload,
     build_schema_snapshot_result as plugin_api_build_schema_snapshot_result,
+    build_table_renderer_payload_from_schema as plugin_api_build_table_renderer_payload,
+    build_tree_renderer_payload_from_schema as plugin_api_build_tree_renderer_payload,
+    extract_structure_model as plugin_api_extract_structure_model,
+    format_summary_from_model as plugin_api_format_summary_from_model,
     get_registered_plugins,
+    matches_expected_model as plugin_api_matches_expected_model,
+    model_kind_for_extraction as plugin_api_model_kind_for_extraction,
     register_linear_container_adapter,
     register_linear_node_adapter,
     register_plugin,
@@ -401,6 +414,58 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIs(
             plugin_api_build_schema_snapshot_result,
             schema_snapshot.build_schema_snapshot_result,
+        )
+
+    def test_plugin_api_exports_structure_model_helpers(self):
+        """Ensure plugins can consume the normalized model facade publicly."""
+
+        import LLDB_Formatters.structure_models as structure_models
+
+        self.assertIs(PluginAPIStructureModel, structure_models.StructureModel)
+        self.assertIs(PluginAPISupportedExtraction, structure_models.SupportedExtraction)
+        self.assertIs(PluginAPIExtractionType, structure_models.ExtractionType)
+        self.assertIs(
+            plugin_api_extract_structure_model,
+            structure_models.extract_structure_model,
+        )
+        self.assertIs(
+            plugin_api_format_summary_from_model,
+            structure_models.format_summary_from_model,
+        )
+        self.assertIs(
+            plugin_api_matches_expected_model,
+            structure_models.matches_expected_model,
+        )
+        self.assertIs(
+            plugin_api_model_kind_for_extraction,
+            structure_models.model_kind_for_extraction,
+        )
+
+    def test_plugin_api_exports_schema_renderer_helpers(self):
+        """Ensure plugins can adapt schema snapshots without private imports."""
+
+        import LLDB_Formatters.schema_renderers as schema_renderers
+
+        self.assertIs(PluginAPISchemaRendererError, schema_renderers.SchemaRendererError)
+        self.assertIs(
+            plugin_api_build_list_renderer_payload,
+            schema_renderers.build_list_renderer_payload_from_schema,
+        )
+        self.assertIs(
+            plugin_api_build_tree_renderer_payload,
+            schema_renderers.build_tree_renderer_payload_from_schema,
+        )
+        self.assertIs(
+            plugin_api_build_graph_renderer_payload,
+            schema_renderers.build_graph_renderer_payload_from_schema,
+        )
+        self.assertIs(
+            plugin_api_build_table_renderer_payload,
+            schema_renderers.build_table_renderer_payload_from_schema,
+        )
+        self.assertIs(
+            plugin_api_build_matrix_renderer_payload,
+            schema_renderers.build_matrix_renderer_payload_from_schema,
         )
 
     def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):
