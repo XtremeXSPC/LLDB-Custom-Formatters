@@ -17,9 +17,12 @@ from unittest.mock import patch
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
     GraphNode,
     LinearNode,
+    TableBucket,
+    TableEntry,
     TreeNode,
 )
 from LLDB_Formatters.structure_models import (
@@ -41,6 +44,7 @@ class TestStructureModels(unittest.TestCase):
         self.assertEqual(model_kind_for_extraction(ExtractedLinearStructure()), "linear")
         self.assertEqual(model_kind_for_extraction(ExtractedTreeStructure()), "tree")
         self.assertEqual(model_kind_for_extraction(ExtractedGraphStructure()), "graph")
+        self.assertEqual(model_kind_for_extraction(ExtractedTableStructure()), "table")
         self.assertIsNone(model_kind_for_extraction(object()))
 
     def test_matches_expected_model_enforces_requested_family(self):
@@ -132,10 +136,31 @@ class TestStructureModels(unittest.TestCase):
                 nodes=[GraphNode(address=0x10, value="10")],
             ),
         )
+        table = StructureModel(
+            "table",
+            "table",
+            ExtractedTableStructure(
+                size=2,
+                capacity=8,
+                bucket_mode="chaining",
+                buckets=[
+                    TableBucket(index=0, entry_count=1),
+                    TableBucket(index=1, entry_count=1),
+                ],
+                entries=[
+                    TableEntry(address=0x10, key="one", value="1", bucket_index=0),
+                    TableEntry(address=0x20, key="two", value="2", bucket_index=1),
+                ],
+            ),
+        )
 
         self.assertIn("[10 -> 20]", format_summary_from_model(linear))
         self.assertIn("[10] (preorder)", format_summary_from_model(tree))
         self.assertEqual(format_summary_from_model(graph), "Graph | V = 1 | E = 0")
+        self.assertEqual(
+            format_summary_from_model(table),
+            "Table | size = 2 | capacity = 8 | mode = chaining",
+        )
 
     def test_format_summary_from_model_reports_unsupported_models(self):
         """Ensure unsupported wrappers keep a stable summary fallback."""

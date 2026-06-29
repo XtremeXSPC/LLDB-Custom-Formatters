@@ -31,6 +31,7 @@ STRUCTURE_SCHEMA_CAPABILITIES = {
     "linear": ("sequence", "linked-list"),
     "tree": ("tree", "traversal"),
     "graph": ("graph", "directed-edges"),
+    "table": ("table", "hash-table", "buckets"),
 }
 SUPPORTED_STRUCTURE_KINDS = tuple(STRUCTURE_SCHEMA_CAPABILITIES)
 

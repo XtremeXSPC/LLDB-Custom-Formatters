@@ -19,6 +19,7 @@ _STRUCTURE_LABELS = {
     "linear": "Linear structure",
     "tree": "Tree",
     "graph": "Graph",
+    "table": "Table",
     "list": "List",
 }
 

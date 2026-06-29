@@ -16,11 +16,14 @@ import unittest
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
     GraphEdge,
     GraphNode,
     LinearNode,
+    TableBucket,
+    TableEntry,
     TreeEdge,
     TreeNode,
 )
@@ -160,6 +163,67 @@ class TestSchemaExport(unittest.TestCase):
         self.assertEqual(payload["edges"][0]["from_id"], "graph:0x10")
         self.assertEqual(payload["edges"][0]["to"], "0x20")
         self.assertEqual(payload["edges"][0]["to_id"], "graph:0x20")
+
+    def test_serializes_table_structure(self):
+        """Ensure table models preserve buckets, entries, and hash metadata."""
+
+        extraction = ExtractedTableStructure(
+            size=2,
+            capacity=8,
+            bucket_count=8,
+            occupied_count=2,
+            deleted_count=1,
+            load_factor=0.25,
+            max_load_factor=0.75,
+            buckets_field="buckets_",
+            size_field="size_",
+            capacity_field="capacity_",
+            key_field="first",
+            value_field="second",
+            bucket_mode="chaining",
+            buckets=[
+                TableBucket(index=0, address=0x100, state="present", entry_count=1),
+                TableBucket(index=1, state="present", entry_count=1),
+            ],
+            entries=[
+                TableEntry(
+                    address=0x10,
+                    key="alpha",
+                    value="1",
+                    bucket_index=0,
+                    state="occupied",
+                    hash_value="0",
+                ),
+                TableEntry(
+                    address=0,
+                    key="beta",
+                    value="2",
+                    bucket_index=1,
+                    state="occupied",
+                    hash_value="1",
+                ),
+            ],
+        )
+
+        payload = serialize_extracted_structure(
+            extraction,
+            type_name="HashTable<int, int>",
+            variable_name="table",
+        )
+
+        self.assertEqual(payload["structure_kind"], "table")
+        self.assertIn("hash-table", payload["capabilities"])
+        self.assertEqual(payload["views"], ["table", "buckets"])
+        self.assertEqual(payload["metadata"]["bucket_mode"], "chaining")
+        self.assertEqual(payload["metadata"]["load_factor"], 0.25)
+        self.assertEqual(payload["buckets"][0]["id"], "table:0x100")
+        self.assertEqual(payload["buckets"][0]["id_stability"], "address")
+        self.assertEqual(payload["buckets"][1]["id"], "table:bucket:1")
+        self.assertEqual(payload["buckets"][1]["id_stability"], "bucket-index")
+        self.assertEqual(payload["entries"][0]["id"], "table:0x10")
+        self.assertEqual(payload["entries"][0]["bucket_id"], "table:bucket:0")
+        self.assertEqual(payload["entries"][1]["id"], "table:index:1")
+        self.assertEqual(payload["entries"][1]["id_stability"], "index")
 
     def test_schema_ids_fall_back_to_indices_for_addressless_items(self):
         """Ensure extension clients can diff snapshots without raw addresses."""

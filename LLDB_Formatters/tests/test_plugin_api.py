@@ -16,10 +16,13 @@ from LLDB_Formatters.diagnostics import format_extraction_report
 from LLDB_Formatters.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
     GraphNode,
     LinearNode,
+    TableBucket,
+    TableEntry,
     TreeEdge,
     TreeNode,
     detect_structure_kind,
@@ -29,6 +32,8 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
 from LLDB_Formatters.plugin_api import (
     AdapterDefinition,
+    ExtractedTableStructure as PluginAPIExtractedTableStructure,
+    TableEntry as PluginAPITableEntry,
     get_registered_plugins,
     register_linear_container_adapter,
     register_linear_node_adapter,
@@ -303,6 +308,48 @@ class TestPluginAPI(unittest.TestCase):
         summary = structure_summary_provider(value, {})
 
         self.assertEqual(summary, "Graph | V = 2 | E = 1")
+
+    def test_generic_summary_provider_formats_custom_table_extraction(self):
+        """Ensure custom table extractors can reuse the core table summary."""
+
+        plugin = register_plugin("unit_test_table_summary_plugin", "0.1.0")
+
+        def detector(value):
+            return value.GetTypeName() == "PluginTableSummary<int>"
+
+        def extractor(value):
+            return ExtractedTableStructure(
+                diagnostics=ExtractionDiagnostics("table"),
+                size=1,
+                capacity=4,
+                bucket_mode="open-addressing",
+                buckets=[TableBucket(index=0, entry_count=1)],
+                entries=[
+                    TableEntry(address=0x10, key="key", value="value", bucket_index=0),
+                ],
+            )
+
+        register_structure_extractor(
+            "unit_test_table_summary",
+            priority=100,
+            detector=detector,
+            extractor=extractor,
+            source_plugin=plugin,
+        )
+        value = MockSBValue(name="plugin_table", type_name="PluginTableSummary<int>")
+
+        summary = structure_summary_provider(value, {})
+
+        self.assertEqual(
+            summary,
+            "Table | size = 1 | capacity = 4 | mode = open-addressing",
+        )
+
+    def test_plugin_api_exports_table_model_types(self):
+        """Ensure plugins can import the normalized table model from the API."""
+
+        self.assertIs(PluginAPIExtractedTableStructure, ExtractedTableStructure)
+        self.assertIs(PluginAPITableEntry, TableEntry)
 
     def test_fake_plugin_fixture_uses_public_api_for_bindings_and_adapters(self):
         """Ensure a plugin module can register bindings and adapters publicly."""

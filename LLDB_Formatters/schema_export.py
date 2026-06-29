@@ -17,6 +17,7 @@ from typing import Optional
 from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
 )
@@ -263,6 +264,79 @@ def serialize_graph_structure(extraction, *, type_name=None, variable_name=None)
     return _annotate_plugin(payload)
 
 
+def _bucket_identity_payload(bucket):
+    """Return a stable identity payload for one table bucket."""
+
+    if bucket.address:
+        return schema_node_identity_payload("table", bucket.address)
+    return {
+        "id": f"table:bucket:{bucket.index}",
+        "id_stability": "bucket-index",
+    }
+
+
+def serialize_table_structure(extraction, *, type_name=None, variable_name=None):
+    """Serialize an extracted table structure into the versioned schema."""
+
+    payload = _base_payload(
+        "table",
+        extraction,
+        type_name=type_name,
+        variable_name=variable_name,
+    )
+    payload["views"] = ["table", "buckets"]
+    payload["metadata"] = {
+        "size": extraction.size,
+        "capacity": extraction.capacity,
+        "bucket_count": extraction.bucket_count,
+        "occupied_count": extraction.occupied_count,
+        "deleted_count": extraction.deleted_count,
+        "load_factor": extraction.load_factor,
+        "max_load_factor": extraction.max_load_factor,
+        "buckets_field": extraction.buckets_field,
+        "entries_field": extraction.entries_field,
+        "size_field": extraction.size_field,
+        "capacity_field": extraction.capacity_field,
+        "key_field": extraction.key_field,
+        "value_field": extraction.value_field,
+        "bucket_mode": extraction.bucket_mode,
+        "is_empty": extraction.is_empty,
+        "error_message": extraction.error_message,
+    }
+    payload["buckets"] = [
+        {
+            **_bucket_identity_payload(bucket),
+            "index": bucket.index,
+            "address": address_string(bucket.address),
+            "address_value": bucket.address,
+            "state": bucket.state,
+            "entry_count": bucket.entry_count,
+        }
+        for bucket in extraction.buckets
+    ]
+    payload["entries"] = [
+        {
+            **schema_node_identity_payload("table", entry.address, index),
+            "index": index,
+            "address": address_string(entry.address),
+            "address_value": entry.address,
+            "key": entry.key,
+            "value": entry.value,
+            "bucket_index": entry.bucket_index,
+            "bucket_id": (
+                f"table:bucket:{entry.bucket_index}"
+                if entry.bucket_index is not None
+                else None
+            ),
+            "slot_index": entry.slot_index,
+            "state": entry.state,
+            "hash_value": entry.hash_value,
+        }
+        for index, entry in enumerate(extraction.entries)
+    ]
+    return _annotate_plugin(payload)
+
+
 def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=None, variable_name=None):
     """Serialize any current extraction model into a versioned schema payload."""
 
@@ -284,6 +358,12 @@ def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=
             type_name=type_name,
             variable_name=variable_name,
         )
+    if isinstance(extraction, ExtractedTableStructure):
+        return serialize_table_structure(
+            extraction,
+            type_name=type_name,
+            variable_name=variable_name,
+        )
     raise TypeError(f"Unsupported extraction model for schema export: {type(extraction)!r}")
 
 
@@ -300,5 +380,6 @@ __all__ = [
     "serialize_extracted_structure",
     "serialize_graph_structure",
     "serialize_linear_structure",
+    "serialize_table_structure",
     "serialize_tree_structure",
 ]

@@ -17,13 +17,17 @@ from typing import TypeAlias
 from .extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
+    ExtractedTableStructure,
     ExtractedTreeStructure,
     extract_supported_structure,
 )
-from .summary_contract import unsupported_layout_summary
+from .summary_contract import append_incomplete_marker, unsupported_layout_summary
 
 SupportedExtraction: TypeAlias = (
-    ExtractedLinearStructure | ExtractedTreeStructure | ExtractedGraphStructure
+    ExtractedLinearStructure
+    | ExtractedTreeStructure
+    | ExtractedGraphStructure
+    | ExtractedTableStructure
 )
 ExtractionType: TypeAlias = type[SupportedExtraction]
 
@@ -31,6 +35,7 @@ _MODEL_KIND_BY_TYPE: tuple[tuple[ExtractionType, str], ...] = (
     (ExtractedLinearStructure, "linear"),
     (ExtractedTreeStructure, "tree"),
     (ExtractedGraphStructure, "graph"),
+    (ExtractedTableStructure, "table"),
 )
 
 
@@ -117,8 +122,38 @@ def format_summary_from_model(model: StructureModel) -> str:
         from .graph import format_graph_container_summary_from_extraction
 
         return format_graph_container_summary_from_extraction(model.extraction)
+    if isinstance(model.extraction, ExtractedTableStructure):
+        return format_table_summary_from_extraction(model.extraction)
 
     return unsupported_layout_summary(model.unsupported_kind)
+
+
+def format_table_summary_from_extraction(extraction: ExtractedTableStructure) -> str:
+    """Format a compact summary for normalized table-like structures."""
+
+    if extraction.error_message:
+        return f"Table [unsupported layout: {extraction.error_message}]"
+
+    size = extraction.size
+    if size is None:
+        size = extraction.occupied_count
+    if size is None:
+        size = len(extraction.entries)
+
+    capacity = extraction.capacity
+    if capacity is None:
+        capacity = extraction.bucket_count
+    if capacity is None:
+        capacity = len(extraction.buckets)
+
+    parts = [f"Table | size = {size}"]
+    if capacity is not None:
+        parts.append(f"capacity = {capacity}")
+    if extraction.deleted_count:
+        parts.append(f"deleted = {extraction.deleted_count}")
+    if extraction.bucket_mode:
+        parts.append(f"mode = {extraction.bucket_mode}")
+    return append_incomplete_marker(" | ".join(parts), extraction)
 
 
 __all__ = [
@@ -126,6 +161,7 @@ __all__ = [
     "StructureModel",
     "SupportedExtraction",
     "extract_structure_model",
+    "format_table_summary_from_extraction",
     "format_summary_from_model",
     "matches_expected_model",
     "model_kind_for_extraction",

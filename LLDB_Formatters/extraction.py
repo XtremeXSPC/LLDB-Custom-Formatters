@@ -234,6 +234,57 @@ class ExtractedGraphStructure:
     edges: List[GraphEdge] = field(default_factory=list)
 
 
+@dataclass
+class TableBucket:
+    """Represent one bucket or slot group in a table-like structure."""
+
+    index: int
+    address: int = 0
+    state: str = "present"
+    entry_count: Optional[int] = None
+
+
+@dataclass
+class TableEntry:
+    """Represent one key/value entry in a table-like structure."""
+
+    address: int
+    key: str
+    value: Optional[str] = None
+    bucket_index: Optional[int] = None
+    slot_index: Optional[int] = None
+    state: str = "occupied"
+    hash_value: Optional[str] = None
+
+
+@dataclass
+class ExtractedTableStructure:
+    """Normalized extraction result for hash tables, maps, sets, and dictionaries."""
+
+    diagnostics: ExtractionDiagnostics = field(
+        default_factory=lambda: ExtractionDiagnostics("table")
+    )
+    size: Optional[int] = None
+    capacity: Optional[int] = None
+    bucket_count: Optional[int] = None
+    occupied_count: Optional[int] = None
+    deleted_count: Optional[int] = None
+    load_factor: Optional[float] = None
+    max_load_factor: Optional[float] = None
+    buckets_field: Optional[str] = None
+    entries_field: Optional[str] = None
+    size_field: Optional[str] = None
+    capacity_field: Optional[str] = None
+    key_field: Optional[str] = None
+    value_field: Optional[str] = None
+    bucket_mode: Optional[str] = None
+    is_empty: bool = False
+    truncated: bool = False
+    error_message: Optional[str] = None
+    buckets: List[TableBucket] = field(default_factory=list)
+    entries: List[TableEntry] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class StructureExtractorRegistration:
     """Describe one plugin-provided custom structure extractor."""
