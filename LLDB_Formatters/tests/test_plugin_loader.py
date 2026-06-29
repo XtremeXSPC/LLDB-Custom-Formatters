@@ -16,6 +16,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from LLDB_Formatters.plugin_api import register_plugin
 from LLDB_Formatters.plugin_loader import (
@@ -172,6 +173,33 @@ class TestPluginLoader(unittest.TestCase):
 
         self.assertEqual(results[0].status, PluginLoadStatus.DISABLED)
         self.assertIn("disabled", results[0].message)
+
+    def test_incompatible_python_runtime_prevents_plugin_import(self):
+        """Ensure old embedded interpreters get a clear plugin load result."""
+
+        module_name = "pretty_lldb_unit_loader_runtime_block"
+
+        def register():
+            raise AssertionError("register should not run on unsupported Python")
+
+        _install_module(module_name, register)
+        try:
+            with patch(
+                "LLDB_Formatters.plugin_loader.is_supported_python",
+                return_value=False,
+            ), patch(
+                "LLDB_Formatters.plugin_loader.unsupported_python_message",
+                return_value="Plugin loading requires Python >= 3.10; current runtime is Python 3.9.6.",
+            ):
+                results = load_registered_plugins(
+                    specs=(PluginSpec("RuntimeBlocked", module_name),)
+                )
+        finally:
+            sys.modules.pop(module_name, None)
+
+        self.assertEqual(results[0].status, PluginLoadStatus.INCOMPATIBLE)
+        self.assertEqual(results[0].exception_type, "PythonVersionError")
+        self.assertIn("Python >= 3.10", results[0].message)
 
     def test_formatter_plugins_command_reports_load_and_metadata_state(self):
         """Ensure LLDB users can inspect plugin loader state."""

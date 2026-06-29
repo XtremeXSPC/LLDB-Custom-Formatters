@@ -27,6 +27,7 @@ from . import (
     plugin_api,
     plugin_loader,
     registry,
+    runtime,
     tree,
     web_visualizer,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "plugin_api",
     "plugin_loader",
     "registry",
+    "runtime",
     "tree",
     "web_visualizer",
 ]
@@ -163,6 +165,8 @@ def __lldb_init_module(debugger, internal_dict):
     C_RESET = Colors.RESET if use_colors else ""
 
     print("Loading custom formatters from 'LLDB_Formatters' package...")
+    if not runtime.is_supported_python():
+        print(f"  - Runtime warning: {runtime.unsupported_python_message()}")
 
     # --------------- CATEGORY SETUP ---------------- #
     category_name = "CustomFormatters"

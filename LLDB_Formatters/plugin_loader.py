@@ -22,6 +22,7 @@ from types import ModuleType
 from typing import Optional, Sequence, Union
 
 from .plugin_api import get_registered_plugins
+from .runtime import is_supported_python, unsupported_python_message
 
 
 class PluginDiscoverySource(str, Enum):
@@ -173,6 +174,19 @@ def _exception_result(
     )
 
 
+def _unsupported_runtime_result(spec: PluginSpec) -> PluginLoadResult:
+    """Build a load result for plugins skipped by the Python runtime floor."""
+
+    return PluginLoadResult(
+        name=spec.name,
+        status=PluginLoadStatus.INCOMPATIBLE,
+        import_name=spec.import_name,
+        discovery_source=spec.discovery_source,
+        message=unsupported_python_message("Plugin loading"),
+        exception_type="PythonVersionError",
+    )
+
+
 def register_bundled_plugin(
     import_name: str,
     *,
@@ -253,6 +267,10 @@ def load_registered_plugins(
 
         for extra_path in context.extra_search_paths:
             _ensure_sys_path(_repo_relative(extra_path, context))
+
+        if not is_supported_python():
+            results.append(_unsupported_runtime_result(spec))
+            continue
 
         try:
             module = importlib.import_module(spec.import_name)
