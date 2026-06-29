@@ -43,6 +43,11 @@ STORAGE_SEQUENCE_REGEX = (
     r"PriorityQueue|MaxHeap|MinHeap|DAryHeap|MaxDAryHeap|MinDAryHeap)<.*>$"
 )
 
+LEFTIST_HEAP_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:heaps::)?)?"
+    r"(?:LeftistHeap|MaxLeftistHeap|MinLeftistHeap)<.*>$"
+)
+
 
 def register_type_bindings(plugin):
     """Register AlgoDataStruct formatter bindings and return their entries."""
@@ -90,6 +95,11 @@ def register_type_bindings(plugin):
         ),
         register_summary_binding(
             STORAGE_SEQUENCE_REGEX,
+            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            LEFTIST_HEAP_REGEX,
             "LLDB_Formatters.plugin_api.structure_summary_provider",
             source_plugin=plugin,
         ),

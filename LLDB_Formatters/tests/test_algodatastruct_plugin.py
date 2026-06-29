@@ -69,7 +69,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
         entries = _plugin_entries()
 
         self.assertIn(PLUGIN_NAME, plugin_names)
-        self.assertEqual(len(entries), 9)
+        self.assertEqual(len(entries), 10)
         self.assertTrue(
             any(
                 entry["type"] == "summary"
@@ -96,6 +96,18 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                 and _entry_matches_type(
                     entry,
                     "ads::graphs::GraphAdjacencyList<int, double>",
+                )
+                and entry["function_path"]
+                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                for entry in entries
+            )
+        )
+        self.assertTrue(
+            any(
+                entry["type"] == "summary"
+                and _entry_matches_type(
+                    entry,
+                    "ads::heaps::LeftistHeap<int>",
                 )
                 and entry["function_path"]
                 == "LLDB_Formatters.plugin_api.structure_summary_provider"
