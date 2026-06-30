@@ -22,6 +22,7 @@ from LLDB_Formatters.plugin_api import (
 LINEAR_TYPE_PATTERNS = (
     r"SinglyLinkedList",
     r"DoublyLinkedList",
+    r"CircularLinkedList",
 )
 
 TREE_TYPE_PATTERNS = (
@@ -44,6 +45,7 @@ LINEAR_CONTAINER_ADAPTER = AdapterDefinition(
     name="algodatastruct_linear_container",
     roles={
         "head": ("head_", "head", "front_", "front"),
+        "tail": ("tail_", "tail", "rear_", "rear", "back_", "back"),
         "size": ("size_", "size", "length_", "length", "count_", "count"),
     },
     required_roles=("head",),

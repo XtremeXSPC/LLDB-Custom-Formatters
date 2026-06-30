@@ -14,6 +14,7 @@ from LLDB_Formatters.plugin_api import register_plugin
 
 from .adapters import register_adapters
 from .graph_extractors import register_graph_extractors
+from .linked_extractors import register_linked_extractors
 from .metadata import MINIMUM_CORE_VERSION, PLUGIN_NAME, PLUGIN_VERSION
 from .sequence_extractors import register_sequence_extractors
 from .tree_extractors import register_tree_extractors
@@ -37,6 +38,7 @@ def register():
 
     register_type_bindings(plugin)
     register_adapters(plugin)
+    register_linked_extractors(plugin)
     register_sequence_extractors(plugin)
     register_graph_extractors(plugin)
     register_tree_extractors(plugin)

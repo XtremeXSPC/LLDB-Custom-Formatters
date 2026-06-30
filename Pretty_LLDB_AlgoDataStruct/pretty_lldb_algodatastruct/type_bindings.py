@@ -17,6 +17,11 @@ LINEAR_CONTAINER_REGEX = (
     r"(?:SinglyLinkedList|DoublyLinkedList)<.*>$"
 )
 
+CIRCULAR_LINKED_LIST_REGEX = (
+    r"^(?:(?:ads|AlgoDataStruct)::(?:lists::)?)?"
+    r"CircularLinkedList<.*>$"
+)
+
 LINKED_ADT_REGEX = (
     r"^(?:(?:ads|AlgoDataStruct)::(?:(?:stacks|queues)::)?)?"
     r"(?:LinkedStack|LinkedQueue)<.*>$"
@@ -60,6 +65,16 @@ def register_type_bindings(plugin):
         ),
         register_synthetic_binding(
             LINEAR_CONTAINER_REGEX,
+            "LLDB_Formatters.linear.LinearProvider",
+            source_plugin=plugin,
+        ),
+        register_summary_binding(
+            CIRCULAR_LINKED_LIST_REGEX,
+            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            source_plugin=plugin,
+        ),
+        register_synthetic_binding(
+            CIRCULAR_LINKED_LIST_REGEX,
             "LLDB_Formatters.linear.LinearProvider",
             source_plugin=plugin,
         ),
