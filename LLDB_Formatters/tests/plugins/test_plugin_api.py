@@ -13,8 +13,8 @@ Version: 0.5.0.dev0
 import importlib
 import unittest
 
-from LLDB_Formatters.diagnostics import format_extraction_report
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.commands.diagnostics import format_extraction_report
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -32,8 +32,8 @@ from LLDB_Formatters.extraction import (
     extract_linear_structure,
     extract_supported_structure,
 )
-from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.formatters.linear import LinearProvider, linear_container_summary_provider
+from LLDB_Formatters.plugins.api import (
     AdapterDefinition,
     ExtractionType as PluginAPIExtractionType,
     ExtractedMatrixStructure as PluginAPIExtractedMatrixStructure,
@@ -76,7 +76,7 @@ from LLDB_Formatters.plugin_api import (
     structure_summary_provider,
     validate_schema_payload as plugin_api_validate_schema_payload,
 )
-from LLDB_Formatters.registry import COMMAND_REGISTRY, FORMATTER_REGISTRY
+from LLDB_Formatters.plugins.registry import COMMAND_REGISTRY, FORMATTER_REGISTRY
 from LLDB_Formatters.tests.support.fixtures import fake_plugin
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
@@ -95,22 +95,6 @@ def _strip_ansi(text):
 
 class TestPluginAPI(unittest.TestCase):
     """Verify public plugin extension points without private registry mutation."""
-
-    def test_legacy_plugin_module_paths_alias_canonical_package(self):
-        """Ensure the plugin package split preserves public import paths."""
-
-        module_pairs = (
-            ("LLDB_Formatters.plugin_api", "LLDB_Formatters.plugins.api"),
-            ("LLDB_Formatters.plugin_loader", "LLDB_Formatters.plugins.loader"),
-            ("LLDB_Formatters.registry", "LLDB_Formatters.plugins.registry"),
-        )
-
-        for legacy_name, canonical_name in module_pairs:
-            with self.subTest(legacy_name=legacy_name):
-                self.assertIs(
-                    importlib.import_module(legacy_name),
-                    importlib.import_module(canonical_name),
-                )
 
     def test_register_plugin_records_metadata_and_checks_core_version(self):
         """Ensure plugin metadata is tracked and version floors are enforced."""
@@ -150,11 +134,11 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIn(summary_entry, FORMATTER_REGISTRY)
         self.assertEqual(
             summary_entry["function_path"],
-            "LLDB_Formatters.linear.linear_container_summary_provider",
+            "LLDB_Formatters.formatters.linear.linear_container_summary_provider",
         )
         self.assertEqual(summary_entry["source_plugin"], plugin.name)
         self.assertIn(synthetic_entry, FORMATTER_REGISTRY)
-        self.assertEqual(synthetic_entry["class_path"], "LLDB_Formatters.linear.LinearProvider")
+        self.assertEqual(synthetic_entry["class_path"], "LLDB_Formatters.formatters.linear.LinearProvider")
         self.assertEqual(synthetic_entry["source_plugin"], plugin.name)
 
     def test_command_binding_helper_records_plugin_source_and_aliases(self):
@@ -488,7 +472,7 @@ class TestPluginAPI(unittest.TestCase):
     def test_plugin_api_exports_schema_snapshot_bridge(self):
         """Ensure plugins can import the extension-facing snapshot bridge."""
 
-        import LLDB_Formatters.schema_snapshot as schema_snapshot
+        import LLDB_Formatters.schema.snapshot as schema_snapshot
 
         self.assertIs(PluginAPISchemaSnapshot, schema_snapshot.SchemaSnapshot)
         self.assertIs(PluginAPISchemaSnapshotResult, schema_snapshot.SchemaSnapshotResult)
@@ -500,8 +484,8 @@ class TestPluginAPI(unittest.TestCase):
     def test_plugin_api_exports_schema_contract_helpers(self):
         """Ensure plugins can validate and serialize schema payloads publicly."""
 
-        import LLDB_Formatters.schema_contract as schema_contract
-        import LLDB_Formatters.schema_export as schema_export
+        import LLDB_Formatters.schema.contract as schema_contract
+        import LLDB_Formatters.schema.export as schema_export
 
         self.assertEqual(PLUGIN_API_PRODUCER, schema_contract.PRODUCER)
         self.assertEqual(PLUGIN_API_SCHEMA_VERSION, schema_contract.SCHEMA_VERSION)
@@ -533,7 +517,7 @@ class TestPluginAPI(unittest.TestCase):
     def test_plugin_api_exports_structure_model_helpers(self):
         """Ensure plugins can consume the normalized model facade publicly."""
 
-        import LLDB_Formatters.structure_models as structure_models
+        import LLDB_Formatters.core.structure_models as structure_models
 
         self.assertIs(PluginAPIStructureModel, structure_models.StructureModel)
         self.assertIs(PluginAPISupportedExtraction, structure_models.SupportedExtraction)
@@ -558,7 +542,7 @@ class TestPluginAPI(unittest.TestCase):
     def test_plugin_api_exports_schema_renderer_helpers(self):
         """Ensure plugins can adapt schema snapshots without private imports."""
 
-        import LLDB_Formatters.schema_renderers as schema_renderers
+        import LLDB_Formatters.schema.renderers as schema_renderers
 
         self.assertIs(PluginAPISchemaRendererError, schema_renderers.SchemaRendererError)
         self.assertIs(
@@ -585,7 +569,7 @@ class TestPluginAPI(unittest.TestCase):
     def test_plugin_api_exports_webview_session_helpers(self):
         """Ensure interactive clients can share the stateful webview bridge."""
 
-        import LLDB_Formatters.webview_session as webview_session
+        import LLDB_Formatters.rendering.webview_session as webview_session
 
         self.assertIs(PluginAPIWebviewSession, webview_session.WebviewSession)
         self.assertIs(

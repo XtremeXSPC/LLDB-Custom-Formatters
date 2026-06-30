@@ -14,9 +14,9 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import Mock, patch
 
-from LLDB_Formatters.abi_layouts import resolve_vector_storage_layout
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.linear import (
+from LLDB_Formatters.core.abi_layouts import resolve_vector_storage_layout
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.formatters.linear import (
     linear_container_summary_provider,
     vector_summary_provider,
 )
@@ -151,7 +151,7 @@ class TestLinearFormatters(unittest.TestCase):
         """Ensure linear summaries degrade to a stable formatter error string."""
 
         with patch(
-            "LLDB_Formatters.linear.extract_linear_structure",
+            "LLDB_Formatters.formatters.linear.extract_linear_structure",
             side_effect=RuntimeError("boom"),
         ):
             summary = linear_container_summary_provider(MockSBValue(), {})
@@ -162,7 +162,7 @@ class TestLinearFormatters(unittest.TestCase):
         """Ensure vector summaries degrade to a stable formatter error string."""
 
         with patch(
-            "LLDB_Formatters.linear.resolve_vector_storage_layout",
+            "LLDB_Formatters.formatters.linear.resolve_vector_storage_layout",
             side_effect=RuntimeError("boom"),
         ):
             summary = vector_summary_provider(MockSBValue(), {})

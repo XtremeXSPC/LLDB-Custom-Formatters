@@ -13,8 +13,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.graph import GraphProvider, graph_node_summary_provider
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.formatters.graph import GraphProvider, graph_node_summary_provider
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
 
 
@@ -129,7 +129,7 @@ class TestGraphFormatters(unittest.TestCase):
         try:
             neighbors = self.node_a.GetChildMemberWithName("neighbors")
             with patch(
-                "LLDB_Formatters.graph.iter_container_values",
+                "LLDB_Formatters.formatters.graph.iter_container_values",
                 return_value=[self.node_b, self.node_c],
             ) as iter_mock:
                 plain_summary = (
@@ -147,7 +147,7 @@ class TestGraphFormatters(unittest.TestCase):
         """Ensure node summaries fail closed with a stable formatter error string."""
 
         with patch(
-            "LLDB_Formatters.graph.resolve_graph_node_schema",
+            "LLDB_Formatters.formatters.graph.resolve_graph_node_schema",
             side_effect=RuntimeError("boom"),
         ):
             summary = graph_node_summary_provider(self.node_a, {})

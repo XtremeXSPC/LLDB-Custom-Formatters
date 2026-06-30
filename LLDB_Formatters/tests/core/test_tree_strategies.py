@@ -13,8 +13,8 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.strategies import (
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.core.strategies import (
     InOrderTreeStrategy,
     PostOrderTreeStrategy,
     PreOrderTreeStrategy,

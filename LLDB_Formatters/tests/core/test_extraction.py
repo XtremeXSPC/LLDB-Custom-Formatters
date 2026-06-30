@@ -14,8 +14,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import Mock
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.core.extraction import (
     extract_graph_structure,
     extract_linear_structure,
     extract_tree_structure,

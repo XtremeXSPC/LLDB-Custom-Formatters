@@ -12,13 +12,13 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.probes import (
+from LLDB_Formatters.core.probes import (
     AdapterProbeResult,
     ProbeConfidence,
     ProbeContext,
     choose_best_adapter_result,
 )
-from LLDB_Formatters.schema_adapters import AdapterDefinition
+from LLDB_Formatters.schema.adapters import AdapterDefinition
 
 
 class TestProbes(unittest.TestCase):

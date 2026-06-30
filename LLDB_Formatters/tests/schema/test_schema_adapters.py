@@ -13,21 +13,21 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     extract_graph_structure,
     extract_linear_structure,
     extract_tree_structure,
 )
-from LLDB_Formatters.graph import GraphProvider, graph_node_summary_provider
-from LLDB_Formatters.linear import linear_container_summary_provider
-from LLDB_Formatters.schema_adapters import resolve_tree_container_schema
-from LLDB_Formatters.strategies import (
+from LLDB_Formatters.formatters.graph import GraphProvider, graph_node_summary_provider
+from LLDB_Formatters.formatters.linear import linear_container_summary_provider
+from LLDB_Formatters.schema.adapters import resolve_tree_container_schema
+from LLDB_Formatters.core.strategies import (
     InOrderTreeStrategy,
     PostOrderTreeStrategy,
     PreOrderTreeStrategy,
 )
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import tree_summary_provider
+from LLDB_Formatters.formatters.tree import tree_summary_provider
 
 
 def strip_ansi(text):

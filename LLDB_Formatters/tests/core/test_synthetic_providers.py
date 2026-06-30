@@ -14,12 +14,12 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.config import formatter_config_command, g_config
-from LLDB_Formatters.graph import GraphProvider
-from LLDB_Formatters.linear import LinearProvider
-from LLDB_Formatters.synthetic_support import parse_synthetic_child_index
+from LLDB_Formatters.core.config import formatter_config_command, g_config
+from LLDB_Formatters.formatters.graph import GraphProvider
+from LLDB_Formatters.formatters.linear import LinearProvider
+from LLDB_Formatters.core.synthetic_support import parse_synthetic_child_index
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import TreeProvider
+from LLDB_Formatters.formatters.tree import TreeProvider
 
 
 class MockResult:
@@ -259,7 +259,7 @@ class TestSyntheticProviders(unittest.TestCase):
         provider = LinearProvider(_linear_fixture(), {})
 
         with patch(
-            "LLDB_Formatters.linear.resolve_linear_container_schema",
+            "LLDB_Formatters.formatters.linear.resolve_linear_container_schema",
             side_effect=RuntimeError("boom"),
         ):
             self.assertEqual(provider.num_children(), 0)
@@ -330,7 +330,7 @@ class TestSyntheticProviders(unittest.TestCase):
         provider = TreeProvider(_tree_fixture(), {})
 
         with patch(
-            "LLDB_Formatters.tree.resolve_tree_container_schema",
+            "LLDB_Formatters.formatters.tree.resolve_tree_container_schema",
             side_effect=RuntimeError("boom"),
         ):
             self.assertEqual(provider.num_children(), 0)
@@ -342,7 +342,7 @@ class TestSyntheticProviders(unittest.TestCase):
         provider = GraphProvider(_graph_fixture(), {})
 
         with patch(
-            "LLDB_Formatters.graph.resolve_graph_container_schema",
+            "LLDB_Formatters.formatters.graph.resolve_graph_container_schema",
             side_effect=RuntimeError("boom"),
         ):
             self.assertEqual(provider.num_children(), 0)

@@ -13,7 +13,7 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.helpers import _TYPE_FIELD_NAME_CACHE, type_has_field
+from LLDB_Formatters.core.helpers import _TYPE_FIELD_NAME_CACHE, type_has_field
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 
@@ -50,7 +50,7 @@ class TestHelpers(unittest.TestCase):
     def test_type_has_field_cache_clears_when_it_reaches_the_size_cap(self):
         """Ensure the helper cache does not grow without bound."""
 
-        with patch("LLDB_Formatters.helpers._MAX_TYPE_FIELD_NAME_CACHE_ENTRIES", 2):
+        with patch("LLDB_Formatters.core.helpers._MAX_TYPE_FIELD_NAME_CACHE_ENTRIES", 2):
             for index in range(3):
                 value = MockSBValue(
                     children={"field": MockSBValue(index)},

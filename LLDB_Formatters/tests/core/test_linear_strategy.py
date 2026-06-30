@@ -12,7 +12,7 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.strategies import LinearTraversalStrategy
+from LLDB_Formatters.core.strategies import LinearTraversalStrategy
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 

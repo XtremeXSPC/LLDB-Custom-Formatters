@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from LLDB_Formatters.plugin_api import register_plugin
-from LLDB_Formatters.plugin_loader import (
+from LLDB_Formatters.plugins.api import register_plugin
+from LLDB_Formatters.plugins.loader import (
     PluginLoadContext,
     PluginLoadStatus,
     PluginSpec,
@@ -185,10 +185,10 @@ class TestPluginLoader(unittest.TestCase):
         _install_module(module_name, register)
         try:
             with patch(
-                "LLDB_Formatters.plugin_loader.is_supported_python",
+                "LLDB_Formatters.plugins.loader.is_supported_python",
                 return_value=False,
             ), patch(
-                "LLDB_Formatters.plugin_loader.unsupported_python_message",
+                "LLDB_Formatters.plugins.loader.unsupported_python_message",
                 return_value="Plugin loading requires Python >= 3.10; current runtime is Python 3.9.6.",
             ):
                 results = load_registered_plugins(

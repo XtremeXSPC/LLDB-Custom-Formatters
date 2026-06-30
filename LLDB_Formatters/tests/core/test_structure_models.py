@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -27,7 +27,7 @@ from LLDB_Formatters.extraction import (
     TableEntry,
     TreeNode,
 )
-from LLDB_Formatters.structure_models import (
+from LLDB_Formatters.core.structure_models import (
     StructureModel,
     extract_structure_model,
     format_summary_from_model,
@@ -67,7 +67,7 @@ class TestStructureModels(unittest.TestCase):
         extraction = ExtractedLinearStructure(size=1)
 
         with patch(
-            "LLDB_Formatters.structure_models.extract_supported_structure",
+            "LLDB_Formatters.core.structure_models.extract_supported_structure",
             return_value=("custom:wrapped_list", extraction),
         ) as extractor:
             model = extract_structure_model(
@@ -93,7 +93,7 @@ class TestStructureModels(unittest.TestCase):
         extraction = ExtractedTreeStructure(size=1)
 
         with patch(
-            "LLDB_Formatters.structure_models.extract_supported_structure",
+            "LLDB_Formatters.core.structure_models.extract_supported_structure",
             return_value=("tree", extraction),
         ):
             model = extract_structure_model(

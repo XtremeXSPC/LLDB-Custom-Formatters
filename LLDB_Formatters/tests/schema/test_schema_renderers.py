@@ -12,7 +12,7 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -27,13 +27,13 @@ from LLDB_Formatters.extraction import (
     TreeEdge,
     TreeNode,
 )
-from LLDB_Formatters.renderers import (
+from LLDB_Formatters.rendering.renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
     build_tree_renderer_payload,
 )
-from LLDB_Formatters.schema_export import serialize_extracted_structure
-from LLDB_Formatters.schema_renderers import (
+from LLDB_Formatters.schema.export import serialize_extracted_structure
+from LLDB_Formatters.schema.renderers import (
     SchemaRendererError,
     build_graph_renderer_payload_from_schema,
     build_list_renderer_payload_from_schema,

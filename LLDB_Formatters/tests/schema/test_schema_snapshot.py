@@ -14,8 +14,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.extraction import ExtractedLinearStructure, LinearNode
-from LLDB_Formatters.schema_snapshot import (
+from LLDB_Formatters.core.extraction import ExtractedLinearStructure, LinearNode
+from LLDB_Formatters.schema.snapshot import (
     SchemaSnapshot,
     SchemaSnapshotResult,
     SchemaSnapshotValidationError,
@@ -27,7 +27,7 @@ from LLDB_Formatters.schema_snapshot import (
     safe_display_name,
     safe_type_name,
 )
-from LLDB_Formatters.structure_models import StructureModel
+from LLDB_Formatters.core.structure_models import StructureModel
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 
@@ -67,7 +67,7 @@ class TestSchemaSnapshot(unittest.TestCase):
         extraction = _linear_extraction()
 
         with patch(
-            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            "LLDB_Formatters.schema.snapshot.extract_structure_model",
             return_value=StructureModel("custom:number_list", "linear", extraction),
         ) as extractor:
             snapshot = build_schema_snapshot(value, max_items=4)
@@ -92,7 +92,7 @@ class TestSchemaSnapshot(unittest.TestCase):
         value = MockSBValue(name="internal_name", type_name="NumberList<int>")
 
         with patch(
-            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            "LLDB_Formatters.schema.snapshot.extract_structure_model",
             return_value=StructureModel("linear", "linear", _linear_extraction()),
         ):
             payload = build_schema_payload(value, variable_name="numbers_alias")
@@ -106,7 +106,7 @@ class TestSchemaSnapshot(unittest.TestCase):
         value = MockSBValue(name="numbers", type_name="NumberList<int>")
 
         with patch(
-            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            "LLDB_Formatters.schema.snapshot.extract_structure_model",
             return_value=StructureModel("linear", "linear", _linear_extraction()),
         ):
             result = build_schema_snapshot_result(value)
@@ -127,7 +127,7 @@ class TestSchemaSnapshot(unittest.TestCase):
         value = MockSBValue(name="broken", type_name="BrokenTree<int>")
 
         with patch(
-            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            "LLDB_Formatters.schema.snapshot.extract_structure_model",
             return_value=StructureModel("tree", None, None),
         ):
             result = build_schema_snapshot_result(value)
@@ -173,7 +173,7 @@ class TestSchemaSnapshot(unittest.TestCase):
         value = MockSBValue(name="broken", type_name="BrokenTree<int>")
 
         with patch(
-            "LLDB_Formatters.schema_snapshot.extract_structure_model",
+            "LLDB_Formatters.schema.snapshot.extract_structure_model",
             return_value=StructureModel("tree", None, None),
         ):
             with self.assertRaises(UnsupportedSchemaModelError) as context:

@@ -14,9 +14,9 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import Mock, patch
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.diagnostics import format_extraction_report, formatter_explain_command
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.commands.diagnostics import format_extraction_report, formatter_explain_command
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -26,10 +26,10 @@ from LLDB_Formatters.extraction import (
     TableBucket,
     TableEntry,
 )
-from LLDB_Formatters.schema_snapshot import SchemaSnapshotValidationError
-from LLDB_Formatters.structure_models import StructureModel
+from LLDB_Formatters.schema.snapshot import SchemaSnapshotValidationError
+from LLDB_Formatters.core.structure_models import StructureModel
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
-from LLDB_Formatters.tree import tree_summary_provider
+from LLDB_Formatters.formatters.tree import tree_summary_provider
 
 
 class MockResult:
@@ -142,9 +142,9 @@ class TestDiagnostics(unittest.TestCase):
         debugger = _make_debugger_for_value("my_list", value)
         result = MockResult()
 
-        with patch("LLDB_Formatters.diagnostics.detect_structure_kind", return_value="linear"):
+        with patch("LLDB_Formatters.commands.diagnostics.detect_structure_kind", return_value="linear"):
             with patch(
-                "LLDB_Formatters.diagnostics.extract_structure_model",
+                "LLDB_Formatters.commands.diagnostics.extract_structure_model",
                 return_value=StructureModel("linear", "linear", ExtractedLinearStructure()),
             ) as extract_mock:
                 formatter_explain_command(debugger, "my_list", result, {})
@@ -233,7 +233,7 @@ class TestDiagnostics(unittest.TestCase):
         value = MockSBValue(name="structure", type_name="MyStructure<int>")
 
         with patch(
-            "LLDB_Formatters.diagnostics.build_schema_payload_from_extraction",
+            "LLDB_Formatters.commands.diagnostics.build_schema_payload_from_extraction",
             side_effect=SchemaSnapshotValidationError(
                 "contract mismatch",
                 structure_kind="linear",

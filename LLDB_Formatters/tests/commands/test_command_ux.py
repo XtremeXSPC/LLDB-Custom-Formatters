@@ -18,10 +18,10 @@ from unittest.mock import Mock, patch
 import json
 
 import LLDB_Formatters as formatter_package
-from LLDB_Formatters import registry as registry_module
-from LLDB_Formatters.config import formatter_config_command, g_config
-from LLDB_Formatters.diagnostics import formatter_explain_command
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.plugins import registry as registry_module
+from LLDB_Formatters.core.config import formatter_config_command, g_config
+from LLDB_Formatters.commands.diagnostics import formatter_explain_command
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
@@ -30,19 +30,19 @@ from LLDB_Formatters.extraction import (
     TreeEdge,
     TreeNode,
 )
-from LLDB_Formatters.graph import export_graph_command
-from LLDB_Formatters.json_export import formatter_export_json_command
-from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
-from LLDB_Formatters.schema_snapshot import SchemaSnapshotResult, UnsupportedSchemaModelError
-from LLDB_Formatters.structure_models import StructureModel
+from LLDB_Formatters.formatters.graph import export_graph_command
+from LLDB_Formatters.commands.json_export import formatter_export_json_command
+from LLDB_Formatters.plugins.api import register_plugin, register_structure_extractor
+from LLDB_Formatters.schema.snapshot import SchemaSnapshotResult, UnsupportedSchemaModelError
+from LLDB_Formatters.core.structure_models import StructureModel
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import (
+from LLDB_Formatters.formatters.tree import (
     _render_pptree,
     export_tree_command,
     pptree_command,
     pptree_preorder_command,
 )
-from LLDB_Formatters.web_visualizer import (
+from LLDB_Formatters.rendering.web_visualizer import (
     HtmlGenerationError,
     export_graph_web_command,
     export_list_web_command,
@@ -149,22 +149,6 @@ def _make_plugin_tree_extraction():
 
 class TestCommandUX(unittest.TestCase):
     """Verify debugger command usage, validation, and shared UX behavior."""
-
-    def test_legacy_command_module_paths_alias_canonical_package(self):
-        """Ensure command package split preserves public import paths."""
-
-        module_pairs = (
-            ("LLDB_Formatters.command_helpers", "LLDB_Formatters.commands.helpers"),
-            ("LLDB_Formatters.diagnostics", "LLDB_Formatters.commands.diagnostics"),
-            ("LLDB_Formatters.json_export", "LLDB_Formatters.commands.json_export"),
-        )
-
-        for legacy_name, canonical_name in module_pairs:
-            with self.subTest(legacy_name=legacy_name):
-                self.assertIs(
-                    importlib.import_module(legacy_name),
-                    importlib.import_module(canonical_name),
-                )
 
     def test_formatter_registry_load_order_shows_synthetics_before_summaries(self):
         """Ensure formatter registration loads synthetics before summaries."""
@@ -335,7 +319,7 @@ class TestCommandUX(unittest.TestCase):
         debugger = _make_debugger(values={"my_tree": tree_value})
         result = MockResult()
 
-        with patch("LLDB_Formatters.tree._render_pptree") as render_mock:
+        with patch("LLDB_Formatters.formatters.tree._render_pptree") as render_mock:
             pptree_command(debugger, "my_tree inorder", result, {})
 
         self.assertIsNone(result.error)
@@ -428,7 +412,7 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.tree.extract_structure_model",
+            "LLDB_Formatters.formatters.tree.extract_structure_model",
             return_value=StructureModel("unit_test_tree", "tree", extraction),
         ):
             _render_pptree(tree_value, result, "preorder")
@@ -448,7 +432,7 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.tree.extract_structure_model",
+            "LLDB_Formatters.formatters.tree.extract_structure_model",
             return_value=StructureModel("unit_test_tree", "tree", extraction),
         ):
             _render_pptree(tree_value, result, "inorder")
@@ -590,7 +574,7 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.web_visualizer._generate_html",
+            "LLDB_Formatters.rendering.web_visualizer._generate_html",
             side_effect=HtmlGenerationError("template boom"),
         ):
             export_list_web_command(debugger, "my_list", result, {})
@@ -615,7 +599,7 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.json_export.build_schema_snapshot_result",
+            "LLDB_Formatters.commands.json_export.build_schema_snapshot_result",
             return_value=SchemaSnapshotResult(
                 error=UnsupportedSchemaModelError("no graph", structure_kind="graph")
             ),

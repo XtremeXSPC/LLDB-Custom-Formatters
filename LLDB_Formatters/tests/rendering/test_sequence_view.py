@@ -15,18 +15,18 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     ExtractedLinearStructure,
     ExtractionDiagnostics,
     LinearNode,
 )
-from LLDB_Formatters.renderers import build_sequence_renderer_payload
-from LLDB_Formatters.schema_export import serialize_linear_structure
-from LLDB_Formatters.schema_renderers import (
+from LLDB_Formatters.rendering.renderers import build_sequence_renderer_payload
+from LLDB_Formatters.schema.export import serialize_linear_structure
+from LLDB_Formatters.schema.renderers import (
     build_sequence_renderer_payload_from_schema,
 )
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
-from LLDB_Formatters.web_visualizer import generate_sequence_visualization_html
+from LLDB_Formatters.rendering.web_visualizer import generate_sequence_visualization_html
 
 
 def _make_sequence(size, capacity=None, sequence_kind=None, front=None, rear=None):

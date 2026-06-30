@@ -16,7 +16,7 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters import live_refresh
+from LLDB_Formatters.rendering import live_refresh
 
 
 class _FakeSession:

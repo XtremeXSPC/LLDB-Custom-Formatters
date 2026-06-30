@@ -14,8 +14,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.helpers import get_value_summary
-from LLDB_Formatters.linear import linear_container_summary_provider
+from LLDB_Formatters.core.helpers import get_value_summary
+from LLDB_Formatters.formatters.linear import linear_container_summary_provider
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 

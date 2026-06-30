@@ -16,7 +16,7 @@ Version: 0.5.0.dev0
 import sys
 import unittest
 
-from LLDB_Formatters.webview_session import (
+from LLDB_Formatters.rendering.webview_session import (
     WebviewSession,
     codelldb_webview_available,
 )

@@ -13,7 +13,7 @@ Version: 0.5.0.dev0
 import json
 import unittest
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -29,7 +29,7 @@ from LLDB_Formatters.extraction import (
     TreeEdge,
     TreeNode,
 )
-from LLDB_Formatters.schema_export import (
+from LLDB_Formatters.schema.export import (
     SCHEMA_VERSION,
     schema_payload_to_json,
     serialize_extracted_structure,

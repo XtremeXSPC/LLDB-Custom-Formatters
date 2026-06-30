@@ -14,16 +14,16 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.extraction import (
     ExtractedLinearStructure,
     ExtractionDiagnostics,
     LinearNode,
     extract_linear_structure,
     extract_supported_structure,
 )
-from LLDB_Formatters.renderers import build_list_renderer_payload
-from LLDB_Formatters.schema_export import serialize_linear_structure
-from LLDB_Formatters.schema_renderers import build_list_renderer_payload_from_schema
+from LLDB_Formatters.rendering.renderers import build_list_renderer_payload
+from LLDB_Formatters.schema.export import serialize_linear_structure
+from LLDB_Formatters.schema.renderers import build_list_renderer_payload_from_schema
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct import (
     register as register_algodatastruct_plugin,

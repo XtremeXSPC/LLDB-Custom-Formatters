@@ -14,8 +14,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
@@ -27,9 +27,9 @@ from LLDB_Formatters.extraction import (
     TreeNode,
     extract_linear_structure,
 )
-from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
+from LLDB_Formatters.plugins.api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.web_visualizer import (
+from LLDB_Formatters.rendering.web_visualizer import (
     HtmlGenerationError,
     _generate_html,
     generate_graph_visualization_html,
@@ -401,7 +401,7 @@ class TestWebVisualizer(unittest.TestCase):
         extraction = extract_linear_structure(list_value)
 
         with patch(
-            "LLDB_Formatters.web_visualizer.extract_structure_model",
+            "LLDB_Formatters.rendering.web_visualizer.extract_structure_model",
             side_effect=AssertionError("unexpected second extraction"),
         ):
             html = generate_list_visualization_html(
@@ -435,7 +435,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.web_visualizer.build_list_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.web_visualizer.build_list_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_list_visualization_html(
@@ -471,7 +471,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.web_visualizer.build_tree_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.web_visualizer.build_tree_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_tree_visualization_html(
@@ -504,7 +504,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.web_visualizer.build_graph_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.web_visualizer.build_graph_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_graph_visualization_html(_make_graph(), directed=False)

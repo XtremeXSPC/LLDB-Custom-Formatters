@@ -13,9 +13,9 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.extraction import extract_linear_structure, extract_tree_structure
-from LLDB_Formatters.helpers import _safe_get_node_from_pointer, get_raw_pointer
-from LLDB_Formatters.pointers import resolve_pointer_like
+from LLDB_Formatters.core.extraction import extract_linear_structure, extract_tree_structure
+from LLDB_Formatters.core.helpers import _safe_get_node_from_pointer, get_raw_pointer
+from LLDB_Formatters.core.pointers import resolve_pointer_like
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 

@@ -3,7 +3,7 @@
 Minimal test plugin that exercises Pretty LLDB's public plugin API.
 
 The module intentionally imports extension hooks and normalized model classes
-from `LLDB_Formatters.plugin_api` only. Tests use it as a smoke fixture for the
+from `LLDB_Formatters.plugins.api` only. Tests use it as a smoke fixture for the
 third-party plugin authoring flow targeted by Sprint 6 Phase 1.
 
 Author: XtremeXSPC
@@ -11,7 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     AdapterDefinition,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
@@ -76,17 +76,17 @@ def register():
 
     register_summary_binding(
         r"^FakePluginList<.*>$",
-        "LLDB_Formatters.linear.linear_container_summary_provider",
+        "LLDB_Formatters.formatters.linear.linear_container_summary_provider",
         source_plugin=plugin,
     )
     register_synthetic_binding(
         r"^FakePluginList<.*>$",
-        "LLDB_Formatters.linear.LinearProvider",
+        "LLDB_Formatters.formatters.linear.LinearProvider",
         source_plugin=plugin,
     )
     register_summary_binding(
         r"^FakePluginTree<.*>$",
-        "LLDB_Formatters.plugin_api.structure_summary_provider",
+        "LLDB_Formatters.plugins.api.structure_summary_provider",
         source_plugin=plugin,
     )
     register_linear_container_adapter(

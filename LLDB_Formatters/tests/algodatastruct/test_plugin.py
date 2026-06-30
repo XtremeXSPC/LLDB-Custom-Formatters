@@ -14,13 +14,13 @@ Version: 0.5.0.dev0
 import re
 import unittest
 
-from LLDB_Formatters.diagnostics import format_extraction_report
-from LLDB_Formatters.extraction import extract_linear_structure, extract_tree_structure
-from LLDB_Formatters.linear import linear_container_summary_provider
-from LLDB_Formatters.plugin_api import get_registered_plugins
-from LLDB_Formatters.registry import FORMATTER_REGISTRY
+from LLDB_Formatters.commands.diagnostics import format_extraction_report
+from LLDB_Formatters.core.extraction import extract_linear_structure, extract_tree_structure
+from LLDB_Formatters.formatters.linear import linear_container_summary_provider
+from LLDB_Formatters.plugins.api import get_registered_plugins
+from LLDB_Formatters.plugins.registry import FORMATTER_REGISTRY
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import tree_summary_provider
+from LLDB_Formatters.formatters.tree import tree_summary_provider
 from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct import (
     register as register_algodatastruct_plugin,
 )
@@ -87,7 +87,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                 entry["type"] == "summary"
                 and _entry_matches_type(entry, "ads::lists::SinglyLinkedList<int>")
                 and entry["function_path"]
-                == "LLDB_Formatters.linear.linear_container_summary_provider"
+                == "LLDB_Formatters.formatters.linear.linear_container_summary_provider"
                 for entry in entries
             )
         )
@@ -98,7 +98,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     entry,
                     "AlgoDataStruct::trees::BinarySearchTree<int>",
                 )
-                and entry["class_path"] == "LLDB_Formatters.tree.TreeProvider"
+                and entry["class_path"] == "LLDB_Formatters.formatters.tree.TreeProvider"
                 for entry in entries
             )
         )
@@ -110,7 +110,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     "ads::lists::CircularLinkedList<int>",
                 )
                 and entry["function_path"]
-                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                == "LLDB_Formatters.plugins.api.structure_summary_provider"
                 for entry in entries
             )
         )
@@ -122,7 +122,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     "ads::graphs::GraphAdjacencyList<int, double>",
                 )
                 and entry["function_path"]
-                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                == "LLDB_Formatters.plugins.api.structure_summary_provider"
                 for entry in entries
             )
         )
@@ -134,7 +134,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     "ads::heaps::LeftistHeap<int>",
                 )
                 and entry["function_path"]
-                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                == "LLDB_Formatters.plugins.api.structure_summary_provider"
                 for entry in entries
             )
         )
@@ -146,7 +146,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     "ads::arrays::DynamicArray<int>",
                 )
                 and entry["function_path"]
-                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                == "LLDB_Formatters.plugins.api.structure_summary_provider"
                 for entry in entries
             )
         )
@@ -157,7 +157,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     entry,
                     "ads::stacks::LinkedStack<int>",
                 )
-                and entry["class_path"] == "LLDB_Formatters.linear.LinearProvider"
+                and entry["class_path"] == "LLDB_Formatters.formatters.linear.LinearProvider"
                 for entry in entries
             )
         )
@@ -169,7 +169,7 @@ class TestAlgoDataStructPlugin(unittest.TestCase):
                     "ads::queues::CircularArrayQueue<int>",
                 )
                 and entry["function_path"]
-                == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                == "LLDB_Formatters.plugins.api.structure_summary_provider"
                 for entry in entries
             )
         )

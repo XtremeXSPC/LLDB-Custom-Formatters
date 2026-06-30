@@ -14,11 +14,11 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.graph import GraphProvider
-from LLDB_Formatters.linear import linear_container_summary_provider
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.formatters.graph import GraphProvider
+from LLDB_Formatters.formatters.linear import linear_container_summary_provider
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import tree_summary_provider
+from LLDB_Formatters.formatters.tree import tree_summary_provider
 
 
 def _invalid_value(name):
@@ -150,7 +150,7 @@ class TestSummarySemantics(unittest.TestCase):
         """Ensure tree summary providers fail closed with a stable error string."""
 
         with patch(
-            "LLDB_Formatters.tree.extract_tree_structure",
+            "LLDB_Formatters.formatters.tree.extract_tree_structure",
             side_effect=RuntimeError("boom"),
         ):
             summary = tree_summary_provider(MockSBValue(type_name="MyBinaryTree<int>"), {})
@@ -161,7 +161,7 @@ class TestSummarySemantics(unittest.TestCase):
         """Ensure graph container summaries fail closed with a stable error string."""
 
         with patch(
-            "LLDB_Formatters.graph.extract_graph_structure",
+            "LLDB_Formatters.formatters.graph.extract_graph_structure",
             side_effect=RuntimeError("boom"),
         ):
             summary = GraphProvider(MockSBValue(type_name="MyGraph<int>"), {}).get_summary()

@@ -12,7 +12,7 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.traversal import BoundedTraversal
+from LLDB_Formatters.core.traversal import BoundedTraversal
 
 
 class TestBoundedTraversal(unittest.TestCase):

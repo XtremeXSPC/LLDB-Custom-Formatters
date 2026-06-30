@@ -14,11 +14,11 @@ Version: 0.5.0.dev0
 import re
 import unittest
 
-from LLDB_Formatters.diagnostics import format_extraction_report
-from LLDB_Formatters.extraction import extract_supported_structure
-from LLDB_Formatters.plugin_api import structure_summary_provider
-from LLDB_Formatters.registry import FORMATTER_REGISTRY
-from LLDB_Formatters.schema_export import serialize_extracted_structure
+from LLDB_Formatters.commands.diagnostics import format_extraction_report
+from LLDB_Formatters.core.extraction import extract_supported_structure
+from LLDB_Formatters.plugins.api import structure_summary_provider
+from LLDB_Formatters.plugins.registry import FORMATTER_REGISTRY
+from LLDB_Formatters.schema.export import serialize_extracted_structure
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct import (
     register as register_algodatastruct_plugin,
@@ -117,7 +117,7 @@ class TestAlgoDataStructLeftistHeapPlugin(unittest.TestCase):
                     entry["type"] == "summary"
                     and _entry_matches_type(entry, type_name)
                     and entry["function_path"]
-                    == "LLDB_Formatters.plugin_api.structure_summary_provider"
+                    == "LLDB_Formatters.plugins.api.structure_summary_provider"
                     for entry in entries
                 ),
                 type_name,
