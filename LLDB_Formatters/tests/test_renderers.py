@@ -61,16 +61,20 @@ class TestRenderers(unittest.TestCase):
             ["next", "next", "cycle"],
         )
 
-    def test_build_list_renderer_payload_adds_backward_edges_for_doubly_linked_lists(self):
+    def test_build_list_renderer_payload_adds_backward_edges_for_doubly_linked_lists(
+        self,
+    ):
         """Ensure doubly linked lists expose backward edges in the payload."""
 
         extracted_list = ExtractedLinearStructure(
             size=3,
             is_doubly_linked=True,
             nodes=[
-                LinearNode(address=0x10, value="10", next_address=0x20),
-                LinearNode(address=0x20, value="20", next_address=0x30),
-                LinearNode(address=0x30, value="30", next_address=0),
+                LinearNode(address=0x10, value="10", next_address=0x20, prev_address=0),
+                LinearNode(
+                    address=0x20, value="20", next_address=0x30, prev_address=0x10
+                ),
+                LinearNode(address=0x30, value="30", next_address=0, prev_address=0x20),
             ],
         )
 
@@ -115,7 +119,9 @@ class TestRenderers(unittest.TestCase):
             ],
         )
 
-        payload = build_tree_renderer_payload(extracted_tree, traversal_order=[0x20, 0x10, 0x30])
+        payload = build_tree_renderer_payload(
+            extracted_tree, traversal_order=[0x20, 0x10, 0x30]
+        )
 
         self.assertEqual(
             [node["address"] for node in payload["nodes_data"]],
@@ -132,13 +138,21 @@ class TestRenderers(unittest.TestCase):
                 {"from": "0x20", "to": "0x30", "slot": "right"},
             ],
         )
-        root_node = next(node for node in payload["nodes_data"] if node["address"] == "0x20")
-        left_node = next(node for node in payload["nodes_data"] if node["address"] == "0x10")
-        right_node = next(node for node in payload["nodes_data"] if node["address"] == "0x30")
+        root_node = next(
+            node for node in payload["nodes_data"] if node["address"] == "0x20"
+        )
+        left_node = next(
+            node for node in payload["nodes_data"] if node["address"] == "0x10"
+        )
+        right_node = next(
+            node for node in payload["nodes_data"] if node["address"] == "0x30"
+        )
         self.assertLess(left_node["x"], root_node["x"])
         self.assertLess(root_node["x"], right_node["x"])
 
-    def test_build_tree_renderer_payload_uses_binary_slots_instead_of_address_sorting(self):
+    def test_build_tree_renderer_payload_uses_binary_slots_instead_of_address_sorting(
+        self,
+    ):
         """Ensure binary tree payloads honor left and right slots over address order."""
 
         extracted_tree = ExtractedTreeStructure(
@@ -162,7 +176,9 @@ class TestRenderers(unittest.TestCase):
             ],
         )
 
-        payload = build_tree_renderer_payload(extracted_tree, traversal_order=[0x20, 0x30, 0x10])
+        payload = build_tree_renderer_payload(
+            extracted_tree, traversal_order=[0x20, 0x30, 0x10]
+        )
 
         self.assertEqual(
             payload["edges_data"],
@@ -171,8 +187,12 @@ class TestRenderers(unittest.TestCase):
                 {"from": "0x20", "to": "0x10", "slot": "right"},
             ],
         )
-        left_node = next(node for node in payload["nodes_data"] if node["address"] == "0x30")
-        right_node = next(node for node in payload["nodes_data"] if node["address"] == "0x10")
+        left_node = next(
+            node for node in payload["nodes_data"] if node["address"] == "0x30"
+        )
+        right_node = next(
+            node for node in payload["nodes_data"] if node["address"] == "0x10"
+        )
         self.assertLess(left_node["x"], right_node["x"])
 
     def test_build_graph_renderer_payload_can_be_undirected(self):
@@ -277,12 +297,15 @@ class TestRenderers(unittest.TestCase):
         self.assertIn('Node_0x20 [label="1: root"];', dot)
         self.assertIn('Node_0x10 [label="2: left"];', dot)
         self.assertIn('Node_0x30 [label="3: right"];', dot)
-        self.assertIn('graph [rankdir="TD", ordering="out", nodesep="0.35", ranksep="0.55"];', dot)
+        self.assertIn(
+            'graph [rankdir="TD", ordering="out", nodesep="0.35", ranksep="0.55"];', dot
+        )
         self.assertIn("Node_0x20:sw -> Node_0x10:n;", dot)
         self.assertIn("Node_0x20:se -> Node_0x30:n;", dot)
         self.assertIn('Node_0x10 -> Node_0x30 [style="invis", weight=100];', dot)
         self.assertLess(
-            dot.index("Node_0x20:sw -> Node_0x10:n;"), dot.index("Node_0x20:se -> Node_0x30:n;")
+            dot.index("Node_0x20:sw -> Node_0x10:n;"),
+            dot.index("Node_0x20:se -> Node_0x30:n;"),
         )
 
     def test_render_tree_dot_reserves_missing_binary_slots_with_placeholders(self):
@@ -302,7 +325,9 @@ class TestRenderers(unittest.TestCase):
         dot = render_tree_dot(extracted_tree, traversal_order=[0x20, 0x30])
 
         self.assertIn("Node_0x20:se -> Node_0x30:n;", dot)
-        self.assertIn('Null_0x20_L [shape=point, label="", width=0.01, style=invis];', dot)
+        self.assertIn(
+            'Null_0x20_L [shape=point, label="", width=0.01, style=invis];', dot
+        )
         self.assertIn('Node_0x20:sw -> Null_0x20_L:n [style="invis"];', dot)
         self.assertIn("{ rank=same; Null_0x20_L; Node_0x30; }", dot)
 
@@ -320,7 +345,9 @@ class TestRenderers(unittest.TestCase):
 
         self.assertEqual(payload["nodes_data"][0]["label"], "1: [invalid]")
         self.assertEqual(payload["nodes_data"][0]["value"], "[invalid]")
-        self.assertEqual(payload["nodes_data"][0]["title"], "Value: [invalid]\nAddress: 0x20")
+        self.assertEqual(
+            payload["nodes_data"][0]["title"], "Value: [invalid]\nAddress: 0x20"
+        )
 
 
 if __name__ == "__main__":

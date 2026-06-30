@@ -167,7 +167,11 @@ def _compute_generic_tree_layout(extracted_tree):
 
     while stack:
         node_address, depth = stack.pop()
-        if node_address == 0 or node_address not in nodes_by_address or node_address in seen:
+        if (
+            node_address == 0
+            or node_address not in nodes_by_address
+            or node_address in seen
+        ):
             continue
         seen.add(node_address)
         ordered_addresses.append(node_address)
@@ -255,12 +259,14 @@ def build_list_renderer_payload(extracted_list):
                 }
             )
 
-        if extracted_list.is_doubly_linked and index > 0:
-            prev_node = extracted_list.nodes[index - 1]
+        # Backward pointers are taken from the real `prev_` member rather than
+        # being inferred from traversal order, so a corrupted or mismatched
+        # prev link stays visible instead of being silently mirrored.
+        if node.prev_address != 0:
             edges_data.append(
                 {
                     "from": node_id,
-                    "to": _hex_address(prev_node.address),
+                    "to": _hex_address(node.prev_address),
                     "arrows": "to",
                     "kind": "prev",
                     "is_cycle_edge": False,
@@ -272,15 +278,62 @@ def build_list_renderer_payload(extracted_list):
     return {
         "nodes_data": nodes_data,
         "edges_data": edges_data,
+        "anchors": _list_anchor_data(extracted_list),
+        "head_address": (
+            _hex_address(extracted_list.resolved_head_address)
+            if extracted_list.resolved_head_address
+            else None
+        ),
+        "tail_address": (
+            _hex_address(extracted_list.resolved_tail_address)
+            if extracted_list.resolved_tail_address
+            else None
+        ),
         "traversal_order": extracted_list.traversal_order,
         "list_size": extracted_list.size if extracted_list.size is not None else 0,
         "is_doubly_linked": extracted_list.is_doubly_linked,
         "cycle_detected": extracted_list.cycle_detected,
+        "is_circular": extracted_list.is_circular,
         "truncated": extracted_list.truncated,
     }
 
 
-def build_tree_renderer_payload(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
+def _list_anchor_data(extracted_list):
+    """Build the external entry-pointer markers (head/tail) for a list view.
+
+    An anchor must point at a node that is actually rendered, otherwise the view
+    silently drops it. Some extractors report a ``head_address`` that is not the
+    first traversed node (e.g. the address of the head pointer itself). Since we
+    always traverse from the head, the first traversed node *is* the head, so we
+    fall back to it when the reported address does not match any rendered node.
+    The same reasoning applies to the tail and the last traversed node.
+    """
+
+    nodes = extracted_list.nodes
+    if not nodes:
+        return []
+
+    node_addresses = {node.address for node in nodes}
+
+    def _anchor_target(reported, fallback_address):
+        if reported and reported in node_addresses:
+            return reported
+        return fallback_address
+
+    anchors = []
+    head = _anchor_target(extracted_list.resolved_head_address, nodes[0].address)
+    if head:
+        anchors.append({"label": "head", "to": _hex_address(head)})
+    if extracted_list.is_doubly_linked:
+        tail = _anchor_target(extracted_list.resolved_tail_address, nodes[-1].address)
+        if tail:
+            anchors.append({"label": "tail", "to": _hex_address(tail)})
+    return anchors
+
+
+def build_tree_renderer_payload(
+    extracted_tree, traversal_order: Optional[Iterable[int]] = None
+):
     """Translate an extracted tree into deterministic node and edge payloads."""
 
     order_map = {}
@@ -321,7 +374,9 @@ def build_tree_renderer_payload(extracted_tree, traversal_order: Optional[Iterab
         "nodes_data": nodes_data,
         "edges_data": edges_data,
         "root_address": (
-            _hex_address(extracted_tree.root_address) if extracted_tree.root_address else None
+            _hex_address(extracted_tree.root_address)
+            if extracted_tree.root_address
+            else None
         ),
         "tree_size": extracted_tree.size if extracted_tree.size is not None else "N/A",
         "child_mode": extracted_tree.child_mode,
@@ -373,7 +428,9 @@ def build_graph_renderer_payload(extracted_graph, directed=True):
 def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
     """Render an extracted tree as Graphviz DOT with deterministic ordering."""
 
-    payload = build_tree_renderer_payload(extracted_tree, traversal_order=traversal_order)
+    payload = build_tree_renderer_payload(
+        extracted_tree, traversal_order=traversal_order
+    )
 
     dot_lines = [
         "digraph Tree {",
@@ -388,11 +445,11 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
 
     for edge in payload["edges_data"]:
         if edge.get("slot") == "left":
-            dot_lines.append(f'  Node_{edge["from"]}:sw -> Node_{edge["to"]}:n;')
+            dot_lines.append(f"  Node_{edge['from']}:sw -> Node_{edge['to']}:n;")
         elif edge.get("slot") == "right":
-            dot_lines.append(f'  Node_{edge["from"]}:se -> Node_{edge["to"]}:n;')
+            dot_lines.append(f"  Node_{edge['from']}:se -> Node_{edge['to']}:n;")
         else:
-            dot_lines.append(f'  Node_{edge["from"]} -> Node_{edge["to"]};')
+            dot_lines.append(f"  Node_{edge['from']} -> Node_{edge['to']};")
 
     if extracted_tree.child_mode == "binary":
         for node in _sorted_tree_nodes(extracted_tree):
@@ -404,7 +461,9 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 left_id = _dot_tree_node_id(left_child)
                 right_id = _dot_tree_node_id(right_child)
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_id}; }}")
-                dot_lines.append(f'  {left_id} -> {right_id} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_id} -> {right_id} [style="invis", weight=100];'
+                )
                 continue
 
             if left_child and not right_child:
@@ -413,9 +472,13 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {right_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];')
+                dot_lines.append(
+                    f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];'
+                )
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_placeholder}; }}")
-                dot_lines.append(f'  {left_id} -> {right_placeholder} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_id} -> {right_placeholder} [style="invis", weight=100];'
+                )
                 continue
 
             if right_child and not left_child:
@@ -424,9 +487,13 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {left_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];')
+                dot_lines.append(
+                    f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];'
+                )
                 dot_lines.append(f"  {{ rank=same; {left_placeholder}; {right_id}; }}")
-                dot_lines.append(f'  {left_placeholder} -> {right_id} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_placeholder} -> {right_id} [style="invis", weight=100];'
+                )
 
     dot_lines.append("}")
     return "\n".join(dot_lines)
@@ -450,7 +517,7 @@ def render_graph_dot(extracted_graph, directed=True):
         dot_lines.append(f'  Node_{node["address"]} [label="{label}"];')
 
     for edge in payload["edges_data"]:
-        dot_lines.append(f'  Node_{edge["from"]} {edge_operator} Node_{edge["to"]};')
+        dot_lines.append(f"  Node_{edge['from']} {edge_operator} Node_{edge['to']};")
 
     dot_lines.append("}")
     return "\n".join(dot_lines)

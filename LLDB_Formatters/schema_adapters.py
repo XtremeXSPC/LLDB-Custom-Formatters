@@ -62,8 +62,10 @@ class LinearContainerSchema:
 
     adapter_name: Optional[str] = None
     head_field: Optional[str] = None
+    tail_field: Optional[str] = None
     size_field: Optional[str] = None
     head_ptr: Optional[object] = None
+    tail_ptr: Optional[object] = None
     size_member: Optional[object] = None
 
 
@@ -234,6 +236,7 @@ LINEAR_CONTAINER_ADAPTERS = (
         name="linear_standard_container",
         roles={
             "head": ("head", "m_head", "_head", "top"),
+            "tail": ("tail", "m_tail", "_tail", "rear", "back"),
             "size": COMMON_SIZE_FIELDS,
         },
         required_roles=("head",),
@@ -243,6 +246,7 @@ LINEAR_CONTAINER_ADAPTERS = (
         name="linear_first_container",
         roles={
             "head": ("first", "front", "begin", "begin_", "first_node"),
+            "tail": ("last", "back", "end", "end_", "tail", "rear"),
             "size": COMMON_SIZE_FIELDS,
         },
         required_roles=("head",),
@@ -560,14 +564,20 @@ def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerS
         diagnostics,
         adapter,
         match["matched_fields"],
-        {"head": "container_head", "size": "container_size"},
+        {
+            "head": "container_head",
+            "tail": "container_tail",
+            "size": "container_size",
+        },
         match.get("probe_result"),
     )
     return LinearContainerSchema(
         adapter_name=adapter.name if adapter else None,
         head_field=match["matched_fields"].get("head"),
+        tail_field=match["matched_fields"].get("tail"),
         size_field=match["matched_fields"].get("size"),
         head_ptr=match["matched_children"].get("head"),
+        tail_ptr=match["matched_children"].get("tail"),
         size_member=match["matched_children"].get("size"),
     )
 

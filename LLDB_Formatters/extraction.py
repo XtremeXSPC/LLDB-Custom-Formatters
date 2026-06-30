@@ -73,7 +73,9 @@ class ExtractionDiagnostics:
     warnings: List[ExtractionWarning] = field(default_factory=list)
     notes: List[ExtractionNote] = field(default_factory=list)
 
-    def record_resolution(self, role: str, candidates: List[str], matched: Optional[str]) -> None:
+    def record_resolution(
+        self, role: str, candidates: List[str], matched: Optional[str]
+    ) -> None:
         """Record the candidate set and final match for one semantic role."""
 
         debug_print(
@@ -128,6 +130,7 @@ class LinearNode:
     address: int
     value: str
     next_address: int = 0
+    prev_address: int = 0
 
 
 @dataclass
@@ -141,10 +144,14 @@ class ExtractedLinearStructure:
     head_field: Optional[str] = None
     size_field: Optional[str] = None
     next_field: Optional[str] = None
+    prev_field: Optional[str] = None
     value_field: Optional[str] = None
+    head_address: int = 0
+    tail_address: int = 0
     is_empty: bool = False
     is_doubly_linked: bool = False
     cycle_detected: bool = False
+    is_circular: bool = False
     truncated: bool = False
     error_message: Optional[str] = None
     nodes: List[LinearNode] = field(default_factory=list)
@@ -154,6 +161,28 @@ class ExtractedLinearStructure:
         """Return the visited node addresses in display-friendly hex form."""
 
         return [f"0x{node.address:x}" for node in self.nodes]
+
+    @property
+    def resolved_head_address(self) -> int:
+        """
+        Return the entry-pointer address, falling back to the first node.
+
+        The head is always the first node in logical order, so this stays
+        correct even for custom extractors that do not set ``head_address``
+        explicitly.
+        """
+
+        if self.head_address:
+            return self.head_address
+        return self.nodes[0].address if self.nodes else 0
+
+    @property
+    def resolved_tail_address(self) -> int:
+        """Return the tail address, falling back to the last node in order."""
+
+        if self.tail_address:
+            return self.tail_address
+        return self.nodes[-1].address if self.nodes else 0
 
 
 @dataclass
@@ -390,7 +419,9 @@ def _custom_structure_kind(name):
 def _custom_name_from_kind(structure_kind):
     """Return the extractor name embedded in a custom structure-kind token."""
 
-    if not structure_kind or not structure_kind.startswith(_CUSTOM_STRUCTURE_KIND_PREFIX):
+    if not structure_kind or not structure_kind.startswith(
+        _CUSTOM_STRUCTURE_KIND_PREFIX
+    ):
         return None
     return structure_kind[len(_CUSTOM_STRUCTURE_KIND_PREFIX) :]
 
@@ -421,8 +452,7 @@ def _invoke_custom_structure_extractor(registration, valobj, max_items=None):
 
     parameters = signature.parameters.values()
     supports_max_items = any(
-        parameter.kind == inspect.Parameter.VAR_KEYWORD
-        or parameter.name == "max_items"
+        parameter.kind == inspect.Parameter.VAR_KEYWORD or parameter.name == "max_items"
         for parameter in parameters
     )
     if supports_max_items:
@@ -631,7 +661,9 @@ def extract_supported_structure(
     return None, None
 
 
-def extract_linear_structure(valobj, max_items: Optional[int] = None) -> ExtractedLinearStructure:
+def extract_linear_structure(
+    valobj, max_items: Optional[int] = None
+) -> ExtractedLinearStructure:
     """Extract a normalized linear structure model from a list-like container."""
 
     diagnostics = ExtractionDiagnostics("linear")
@@ -646,7 +678,9 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
         extraction.size = container_schema.size_member.GetValueAsUnsigned()
 
     if not container_schema.head_ptr and not extraction.head_field:
-        extraction.error_message = "Unsupported linear layout: missing head pointer member."
+        extraction.error_message = (
+            "Unsupported linear layout: missing head pointer member."
+        )
         diagnostics.warn("missing_head", "Could not find a valid head/top member.")
         return extraction
 
@@ -663,16 +697,23 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
     )
     if not first_node or not first_node.IsValid():
         extraction.error_message = "Could not dereference the resolved head pointer."
-        diagnostics.warn("invalid_head", "The resolved head pointer could not be dereferenced.")
+        diagnostics.warn(
+            "invalid_head", "The resolved head pointer could not be dereferenced."
+        )
         return extraction
 
     node_schema = resolve_linear_node_schema(first_node, diagnostics)
     extraction.next_field = node_schema.next_field
+    extraction.prev_field = node_schema.prev_field
     extraction.value_field = node_schema.value_field
     extraction.is_doubly_linked = node_schema.prev_field is not None
+    extraction.head_address = get_raw_pointer(container_schema.head_ptr)
+    extraction.tail_address = get_raw_pointer(container_schema.tail_ptr)
 
     if not extraction.next_field or not extraction.value_field:
-        extraction.error_message = "Unsupported linear layout: missing node value/next fields."
+        extraction.error_message = (
+            "Unsupported linear layout: missing node value/next fields."
+        )
         diagnostics.warn(
             "missing_node_schema",
             "Could not determine the linear node value/next fields.",
@@ -696,6 +737,11 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
         visit = traversal.visit_address(node_addr)
         if visit.repeated:
             extraction.cycle_detected = True
+            # A cycle that returns to the head is the canonical circular list;
+            # record it so the renderer can draw an honest back-edge instead of
+            # a generic detected loop.
+            if node_addr == extraction.head_address:
+                extraction.is_circular = True
             diagnostics.warn(
                 "cycle_detected",
                 f"Detected a cycle at node address 0x{node_addr:x}.",
@@ -716,11 +762,17 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
 
         value_child = get_resolved_child(node_struct, extraction.value_field)
         next_child = get_resolved_child(node_struct, extraction.next_field)
+        prev_child = (
+            get_resolved_child(node_struct, extraction.prev_field)
+            if extraction.prev_field
+            else None
+        )
         extraction.nodes.append(
             LinearNode(
                 address=node_addr,
                 value=get_value_summary(value_child),
                 next_address=get_raw_pointer(next_child),
+                prev_address=get_raw_pointer(prev_child) if prev_child else 0,
             )
         )
         traversal.consume()
@@ -732,6 +784,9 @@ def extract_linear_structure(valobj, max_items: Optional[int] = None) -> Extract
             )
             break
         current_ptr = next_child
+
+    if extraction.nodes and extraction.tail_address == 0:
+        extraction.tail_address = extraction.nodes[-1].address
 
     if extraction.size is None:
         extraction.size = len(extraction.nodes)
@@ -894,19 +949,25 @@ def extract_graph_structure(
 
     if not container_schema.nodes_container and not extraction.nodes_field:
         extraction.error_message = "Unsupported graph layout: missing nodes container."
-        diagnostics.warn("missing_nodes", "Could not find a valid graph nodes container.")
+        diagnostics.warn(
+            "missing_nodes", "Could not find a valid graph nodes container."
+        )
         return extraction
 
     nodes_container = container_schema.nodes_container
     if not nodes_container or not nodes_container.IsValid():
         extraction.error_message = "Unsupported graph layout: missing nodes container."
-        diagnostics.warn("missing_nodes", "Could not resolve the graph nodes container value.")
+        diagnostics.warn(
+            "missing_nodes", "Could not resolve the graph nodes container value."
+        )
         return extraction
 
     node_map: Dict[int, GraphNode] = {}
     edge_set = set()
     traversal = BoundedTraversal(limit=max_nodes)
-    for index, node_entry in enumerate(_iter_container_entries_for_extraction(nodes_container)):
+    for index, node_entry in enumerate(
+        _iter_container_entries_for_extraction(nodes_container)
+    ):
         node = _safe_get_node_from_pointer(
             node_entry,
             diagnostics=diagnostics,
@@ -946,7 +1007,9 @@ def extract_graph_structure(
         if node_addr not in node_map:
             node_map[node_addr] = GraphNode(
                 address=node_addr,
-                value=get_value_summary(get_resolved_child(node, node_schema.value_field)),
+                value=get_value_summary(
+                    get_resolved_child(node, node_schema.value_field)
+                ),
             )
             traversal.consume()
 
@@ -977,7 +1040,9 @@ def extract_graph_structure(
                 edge = (node_addr, neighbor_addr)
                 if edge not in edge_set:
                     edge_set.add(edge)
-                    extraction.edges.append(GraphEdge(source=node_addr, target=neighbor_addr))
+                    extraction.edges.append(
+                        GraphEdge(source=node_addr, target=neighbor_addr)
+                    )
 
     extraction.nodes = list(node_map.values())
 

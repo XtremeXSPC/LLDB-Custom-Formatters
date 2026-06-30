@@ -151,6 +151,7 @@ def _linear_structure_from_schema(payload):
                 address=_address(item, "address", "address_value"),
                 value=_string_value(item.get("value")),
                 next_address=_address(item, "next_address", "next_address_value"),
+                prev_address=_address(item, "prev_address", "prev_address_value"),
             )
         )
 
@@ -160,10 +161,14 @@ def _linear_structure_from_schema(payload):
         head_field=metadata.get("head_field"),
         size_field=metadata.get("size_field"),
         next_field=metadata.get("next_field"),
+        prev_field=metadata.get("prev_field"),
         value_field=metadata.get("value_field"),
+        head_address=_address(metadata, "head_address", "head_address_value"),
+        tail_address=_address(metadata, "tail_address", "tail_address_value"),
         is_empty=bool(metadata.get("is_empty", False)),
         is_doubly_linked=bool(metadata.get("is_doubly_linked", False)),
         cycle_detected=bool(limits.get("cycle_detected", False)),
+        is_circular=bool(metadata.get("is_circular", False)),
         truncated=bool(limits.get("truncated", False)),
         error_message=metadata.get("error_message"),
         nodes=nodes,
@@ -380,8 +385,7 @@ def _matrix_payload_from_schema(payload):
         "density": (stored_count / total_cells) if total_cells else None,
         "cells_data": cells,
         "row_summaries": [
-            {"row": row, "stored_count": row_counts[row]}
-            for row in sorted(row_counts)
+            {"row": row, "stored_count": row_counts[row]} for row in sorted(row_counts)
         ],
         "column_summaries": [
             {"column": column, "stored_count": column_counts[column]}

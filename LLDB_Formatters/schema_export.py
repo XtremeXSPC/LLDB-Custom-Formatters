@@ -132,9 +132,15 @@ def serialize_linear_structure(extraction, *, type_name=None, variable_name=None
         "head_field": extraction.head_field,
         "size_field": extraction.size_field,
         "next_field": extraction.next_field,
+        "prev_field": extraction.prev_field,
         "value_field": extraction.value_field,
         "is_empty": extraction.is_empty,
         "is_doubly_linked": extraction.is_doubly_linked,
+        "is_circular": extraction.is_circular,
+        "head_address": address_string(extraction.resolved_head_address),
+        "head_address_value": extraction.resolved_head_address or None,
+        "tail_address": address_string(extraction.resolved_tail_address),
+        "tail_address_value": extraction.resolved_tail_address or None,
         "error_message": extraction.error_message,
     }
     payload["items"] = [
@@ -147,21 +153,61 @@ def serialize_linear_structure(extraction, *, type_name=None, variable_name=None
             "next_address": address_string(node.next_address),
             "next_id": schema_node_id("linear", node.next_address),
             "next_address_value": node.next_address or None,
+            "prev_address": address_string(node.prev_address),
+            "prev_id": schema_node_id("linear", node.prev_address),
+            "prev_address_value": node.prev_address or None,
         }
         for index, node in enumerate(extraction.nodes)
     ]
-    payload["relationships"] = [
-        {
-            "from": address_string(node.address),
-            "from_id": schema_node_id("linear", node.address, index),
-            "to": address_string(node.next_address),
-            "to_id": schema_node_id("linear", node.next_address),
-            "kind": "next",
-        }
-        for index, node in enumerate(extraction.nodes)
-        if node.next_address
+    seen_addresses = set()
+    relationships = []
+    for index, node in enumerate(extraction.nodes):
+        if node.next_address:
+            relationships.append(
+                {
+                    "from": address_string(node.address),
+                    "from_id": schema_node_id("linear", node.address, index),
+                    "to": address_string(node.next_address),
+                    "to_id": schema_node_id("linear", node.next_address),
+                    # A next pointer that targets an already-visited node is the
+                    # back-edge of a circular or cyclic list, not a forward link.
+                    "kind": "cycle" if node.next_address in seen_addresses else "next",
+                }
+            )
+        if node.prev_address:
+            relationships.append(
+                {
+                    "from": address_string(node.address),
+                    "from_id": schema_node_id("linear", node.address, index),
+                    "to": address_string(node.prev_address),
+                    "to_id": schema_node_id("linear", node.prev_address),
+                    "kind": "prev",
+                }
+            )
+        seen_addresses.add(node.address)
+    payload["relationships"] = relationships
+    payload["externals"] = [
+        external
+        for external in (
+            _linear_external("head", extraction.resolved_head_address),
+            _linear_external("tail", extraction.resolved_tail_address),
+        )
+        if external is not None
     ]
     return _annotate_plugin(payload)
+
+
+def _linear_external(label, address):
+    """Build one entry-pointer descriptor (head/tail) for a linear structure."""
+
+    if not address:
+        return None
+    return {
+        "label": label,
+        "to": address_string(address),
+        "to_id": schema_node_id("linear", address),
+        "to_address_value": address,
+    }
 
 
 def serialize_tree_structure(extraction, *, type_name=None, variable_name=None):
@@ -246,7 +292,9 @@ def serialize_graph_structure(extraction, *, type_name=None, variable_name=None)
             "address_value": node.address,
             "value": node.value,
             "neighbors": [address_string(neighbor) for neighbor in node.neighbors],
-            "neighbor_ids": [schema_node_id("graph", neighbor) for neighbor in node.neighbors],
+            "neighbor_ids": [
+                schema_node_id("graph", neighbor) for neighbor in node.neighbors
+            ],
             "neighbor_values": list(node.neighbors),
         }
         for index, node in enumerate(extraction.nodes)
@@ -390,7 +438,9 @@ def serialize_matrix_structure(extraction, *, type_name=None, variable_name=None
     return _annotate_plugin(payload)
 
 
-def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=None, variable_name=None):
+def serialize_extracted_structure(
+    extraction, *, structure_kind=None, type_name=None, variable_name=None
+):
     """Serialize any current extraction model into a versioned schema payload."""
 
     if isinstance(extraction, ExtractedLinearStructure):
@@ -423,7 +473,9 @@ def serialize_extracted_structure(extraction, *, structure_kind=None, type_name=
             type_name=type_name,
             variable_name=variable_name,
         )
-    raise TypeError(f"Unsupported extraction model for schema export: {type(extraction)!r}")
+    raise TypeError(
+        f"Unsupported extraction model for schema export: {type(extraction)!r}"
+    )
 
 
 def schema_payload_to_json(payload, *, indent=2):
