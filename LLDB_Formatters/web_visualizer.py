@@ -44,6 +44,7 @@ from .visualization_options import (
     parse_graph_render_mode,
 )
 from .webview_session import get_webview_session
+from . import live_refresh
 
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
 
@@ -221,15 +222,25 @@ def _build_type_info_html(section_title, info):
 # ----------------------------------------------------------------------- #
 
 
+# Heavy bundled assets are injected only when a template references them, so a
+# lightweight SVG view never pays for the vis.js bundle, and vice versa.
+_BUNDLED_ASSET_LOADERS = {
+    "__VISJS_LIBRARY__": _load_visjs_library,
+    "__D3_LIBRARY__": lambda: _load_static_file("d3.min.js"),
+    "__SVG_LIST_RENDERER__": lambda: _load_static_file("svg_list_renderer.js"),
+    "__LIST_CONTROLLER__": lambda: _load_static_file("list_controller.js"),
+}
+
+
 def _generate_html(template_name, template_data):
     """
     Materialize one HTML visualizer template with the provided payload data.
 
-    Shared CSS, JavaScript, and the embedded vis.js library are injected here
-    so the generated output remains fully self-contained.
+    Shared CSS and JavaScript are always injected; heavy bundled libraries are
+    injected only when the template actually references their placeholder, so
+    the generated output stays self-contained without carrying unused assets.
     """
     template_values = dict(template_data)
-    template_values["__VISJS_LIBRARY__"] = _load_visjs_library()
     template_values["__SHARED_CSS__"] = _load_shared_css()
     template_values["__SHARED_JS__"] = _load_shared_js()
 
@@ -241,6 +252,11 @@ def _generate_html(template_name, template_data):
         )
         with open(template_path, "r", encoding="utf-8") as f:
             final_html = f.read()
+
+        for placeholder, loader in _BUNDLED_ASSET_LOADERS.items():
+            if placeholder in final_html:
+                template_values[placeholder] = loader()
+
         # Replace all placeholders with their corresponding data
         for placeholder, value in template_values.items():
             final_html = final_html.replace(placeholder, str(value))
@@ -278,27 +294,37 @@ def _compute_list_render(valobj, extracted_list=None):
         "Type Name": valobj.GetTypeName(),
         "Size": list_data["list_size"],
         "Is Doubly Linked": "Yes" if list_data["is_doubly_linked"] else "No",
+        "Is Circular": "Yes" if list_data.get("is_circular") else "No",
         "Truncated": "Yes" if list_data["truncated"] else "No",
     }
     info_html = _build_type_info_html("List Information", info)
 
+    render_payload = {
+        "nodes": list_data["nodes_data"],
+        "edges": list_data["edges_data"],
+        "anchors": list_data.get("anchors", []),
+        "isDoublyLinked": list_data["is_doubly_linked"],
+        "isCircular": list_data.get("is_circular", False),
+        "headAddress": list_data.get("head_address"),
+        "tailAddress": list_data.get("tail_address"),
+    }
     template_data = {
-        "__NODES_DATA__": _json_for_html_script(list_data["nodes_data"]),
-        "__EDGES_DATA__": _json_for_html_script(list_data["edges_data"]),
-        "__TRAVERSAL_ORDER_DATA__": _json_for_html_script(list_data["traversal_order"]),
-        "__IS_DOUBLY_LINKED__": _json_for_html_script(list_data["is_doubly_linked"]),
-        "__CYCLE_DETECTED__": _json_for_html_script(list_data["cycle_detected"]),
+        "__LIST_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,
     }
-    html_document = _generate_html("list_visualizer.html", template_data)
+    html_document = _generate_html("list_visualizer_svg.html", template_data)
     message = _update_message(
         "list",
         nodes=list_data["nodes_data"],
         edges=list_data["edges_data"],
         info_html=info_html,
+        anchors=list_data.get("anchors", []),
         traversalOrder=list_data["traversal_order"],
         isDoublyLinked=list_data["is_doubly_linked"],
         cycleDetected=list_data["cycle_detected"],
+        isCircular=list_data.get("is_circular", False),
+        headAddress=list_data.get("head_address"),
+        tailAddress=list_data.get("tail_address"),
     )
     return RenderBundle(html_document, message)
 
@@ -525,10 +551,14 @@ def _present_render_bundle(view_key, bundle, var_name, result):
     open panel in place through ``post_message``; when CodeLLDB is unavailable
     the helper falls back to the legacy one-shot HTML display. ``bundle`` may be
     ``None`` to surface the standard "nothing to render" message.
+
+    Returns the live :class:`WebviewSession` when the stateful webview path
+    handled the request (so the caller can pin it for live refresh), or ``None``
+    when the legacy fallback was used or there was nothing to render.
     """
     if bundle is None:
         _display_html_content(None, var_name, result)
-        return
+        return None
 
     title = _WEBVIEW_TITLES.get(view_key, "Pretty LLDB Visualizer")
     session = get_webview_session(view_key, title)
@@ -542,9 +572,21 @@ def _present_render_bundle(view_key, bundle, var_name, result):
             result.AppendMessage(
                 f"Opened {view_key} visualizer for '{var_name}' in a new tab."
             )
-        return
+        return session
 
     _display_html_content(bundle.html, var_name, result)
+    return None
+
+
+def _register_live_view(debugger, view_key, var_name, session, recompute):
+    """Pin a freshly opened view so the stop-hook refreshes it while stepping.
+
+    ``recompute`` takes a freshly resolved ``SBValue`` and returns a
+    ``RenderBundle`` (or ``None``); it is replayed on every process stop.
+    """
+
+    live_refresh.pin_view(view_key, var_name, session, recompute)
+    live_refresh.ensure_stop_hook_installed(debugger)
 
 
 def _validate_visualizable_structure(result, structure_name, extraction):
@@ -577,7 +619,15 @@ def export_list_web_command(debugger, command, result, internal_dict):
     if not _validate_visualizable_structure(result, "list", extraction):
         return
     bundle = _compute_list_render(valobj, extracted_list=extraction)
-    _present_render_bundle("list", bundle, var_name, result)
+    session = _present_render_bundle("list", bundle, var_name, result)
+    if session is not None:
+        _register_live_view(
+            debugger,
+            "list",
+            var_name,
+            session,
+            lambda fresh: _compute_list_render(fresh),
+        )
 
 
 def export_tree_web_command(debugger, command, result, internal_dict):
@@ -612,7 +662,17 @@ def export_tree_web_command(debugger, command, result, internal_dict):
         traversal_name=resolved_traversal_name,
         extracted_tree=extraction,
     )
-    _present_render_bundle("tree", bundle, var_name, result)
+    session = _present_render_bundle("tree", bundle, var_name, result)
+    if session is not None:
+        _register_live_view(
+            debugger,
+            "tree",
+            var_name,
+            session,
+            lambda fresh: _compute_tree_render(
+                fresh, traversal_name=resolved_traversal_name
+            ),
+        )
 
 
 def export_graph_web_command(debugger, command, result, internal_dict):
@@ -644,4 +704,12 @@ def export_graph_web_command(debugger, command, result, internal_dict):
         directed=directed,
         extracted_graph=extraction,
     )
-    _present_render_bundle("graph", bundle, var_name, result)
+    session = _present_render_bundle("graph", bundle, var_name, result)
+    if session is not None:
+        _register_live_view(
+            debugger,
+            "graph",
+            var_name,
+            session,
+            lambda fresh: _compute_graph_render(fresh, directed=directed),
+        )

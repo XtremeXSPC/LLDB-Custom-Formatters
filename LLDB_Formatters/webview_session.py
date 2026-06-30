@@ -103,6 +103,26 @@ class WebviewSession:
 
         return self._create(create_webview, html, on_message)
 
+    def post_update(self, message):
+        """
+        Push an incremental update into an already-open panel only.
+
+        Unlike :meth:`show_or_update`, this never creates or reveals a panel:
+        it is the live-refresh path that follows the debugger while stepping, so
+        it must not steal focus or reopen a tab the user deliberately closed.
+        Returns ``True`` when the update was delivered, ``False`` otherwise.
+        """
+
+        if self._webview is None:
+            return False
+        try:
+            self._webview.post_message(message)
+            return True
+        except Exception as error:
+            debug_print(f"Webview post_update failed, dropping handle: {error}")
+            self._forget()
+            return False
+
     def _create(self, create_webview, html, on_message):
         """Create a fresh panel and wire its lifecycle listeners."""
 

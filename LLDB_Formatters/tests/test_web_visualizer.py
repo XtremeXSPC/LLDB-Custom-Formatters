@@ -224,7 +224,9 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIsNotNone(html)
         self.assertIn('"kind": "cycle"', html)
         self.assertIn('"kind": "prev"', html)
-        self.assertIn("let cycleDetected = true;", html)
+        # The SVG list template embeds the structured render payload.
+        self.assertIn('"isDoublyLinked": true', html)
+        self.assertIn("createListView", html)
 
     def test_tree_visualization_html_can_annotate_inorder_traversal(self):
         """Ensure tree HTML annotates inorder traversal labels and metadata."""

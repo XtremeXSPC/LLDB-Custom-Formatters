@@ -9,6 +9,7 @@ provides the built-in help command shown to end users inside the debugger.
 Author: XtremeXSPC
 Version: 0.5.0.dev0
 """
+
 # ============================================================================ #
 
 try:
@@ -24,6 +25,7 @@ from . import (
     graph,
     json_export,
     linear,
+    live_refresh,
     plugin_api,
     plugin_loader,
     registry,
@@ -39,6 +41,7 @@ __all__ = [
     "graph",
     "json_export",
     "linear",
+    "live_refresh",
     "plugin_api",
     "plugin_loader",
     "registry",
@@ -85,13 +88,12 @@ def formatter_help_command(debugger, command, result, internal_dict):
 {C_CMD}Console Tree Printing:{C_RST}
   pptree [{C_ARG}<variable> [preorder|inorder|postorder]{C_RST}]
     - Default is pre-order. In-order and post-order print linearized sequences.
-
-  pptree_preorder [{C_ARG}<variable>{C_RST}]
-  pptree_inorder [{C_ARG}<variable>{C_RST}]
-  pptree_postorder [{C_ARG}<variable>{C_RST}]
+    pptree_preorder  [{C_ARG}<variable>{C_RST}]
+    pptree_inorder   [{C_ARG}<variable>{C_RST}]
+    pptree_postorder [{C_ARG}<variable>{C_RST}]
 
 {C_CMD}File Exporters (Graphviz .dot):{C_RST}
-  export_tree [{C_ARG}<variable> [file.dot] [order]{C_RST}]
+  export_tree  [{C_ARG}<variable> [file.dot] [order]{C_RST}]
   export_graph [{C_ARG}<variable> [file.dot] [directed|undirected]{C_RST}]
 
 {C_CMD}Interactive Web Visualizers:{C_RST}
@@ -212,7 +214,9 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeNameSpecifier(regex, True),
                 lldb.SBTypeSummary.CreateWithFunctionName(function_path),
             )
-            print(f"  - Registered summary: {function_path} for '{C_YELLOW}{regex}{C_RESET}'")
+            print(
+                f"  - Registered summary: {function_path} for '{C_YELLOW}{regex}{C_RESET}'"
+            )
 
         elif item["type"] == "synthetic":
             class_path = item["class_path"]
@@ -221,7 +225,9 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeNameSpecifier(regex, True),
                 lldb.SBTypeSynthetic.CreateWithClassName(class_path),
             )
-            print(f"  - Registered synthetic: {class_path} for '{C_YELLOW}{regex}{C_RESET}'")
+            print(
+                f"  - Registered synthetic: {class_path} for '{C_YELLOW}{regex}{C_RESET}'"
+            )
 
     # -------- REGISTER CUSTOM LLDB COMMANDS -------- #
     command_map = {
@@ -261,7 +267,9 @@ def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand("command alias webg webgraph")
 
     # ------- FINALIZATION AND USER FEEDBACK -------- #
-    print(f"{C_GREEN}Formatters and commands registered in category '{category_name}'.{C_RESET}")
+    print(
+        f"{C_GREEN}Formatters and commands registered in category '{category_name}'.{C_RESET}"
+    )
     print(
         f"Type '{C_CYAN}formatter_help{C_RESET}' or '{C_CYAN}fhelp{C_RESET}' to see the list of new commands."
     )
