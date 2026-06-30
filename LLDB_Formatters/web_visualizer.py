@@ -67,6 +67,10 @@ class RenderBundle:
     message: dict
 
 
+class HtmlGenerationError(RuntimeError):
+    """Raised when a visualizer template cannot be materialized."""
+
+
 def _update_message(view, *, info_html, nodes=None, edges=None, **extra):
     """Assemble one structured live-update payload for the webview templates.
 
@@ -300,17 +304,16 @@ def _generate_html(template_name, template_data):
 
         unreplaced = sorted(set(_TEMPLATE_PLACEHOLDER_RE.findall(final_html)))
         if unreplaced:
+            placeholder_text = ", ".join(unreplaced)
             raise ValueError(
-                f"Template '{template_name}' still contains unreplaced placeholders: {', '.join(unreplaced)}"
+                f"Template '{template_name}' still contains unreplaced placeholders: "
+                f"{placeholder_text}"
             )
         return final_html
-    except Exception as e:
-        safe_template_name = html.escape(str(template_name))
-        safe_error = html.escape(str(e))
-        return (
-            f"<html><body>Error generating visualizer from template "
-            f"'{safe_template_name}': {safe_error}</body></html>"
-        )
+    except Exception as error:
+        raise HtmlGenerationError(
+            f"Failed to generate visualizer from template '{template_name}': {error}"
+        ) from error
 
 
 def _compute_list_render(valobj, extracted_list=None):
@@ -699,6 +702,12 @@ def _validate_visualizable_structure(result, structure_name, extraction):
     return True
 
 
+def _set_html_generation_error(result, error):
+    """Surface template-generation failures as command errors."""
+
+    result.SetError(str(error))
+
+
 def export_list_web_command(debugger, command, result, internal_dict):
     """Generate and display the interactive HTML visualizer for a list."""
 
@@ -716,7 +725,11 @@ def export_list_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "list", extraction):
         return
-    bundle = _compute_list_render(valobj, extracted_list=extraction)
+    try:
+        bundle = _compute_list_render(valobj, extracted_list=extraction)
+    except HtmlGenerationError as error:
+        _set_html_generation_error(result, error)
+        return
     session = _present_render_bundle("list", bundle, var_name, result)
     if session is not None:
         _register_live_view(
@@ -745,7 +758,11 @@ def export_sequence_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "sequence", extraction):
         return
-    bundle = _compute_sequence_render(valobj, extracted_list=extraction)
+    try:
+        bundle = _compute_sequence_render(valobj, extracted_list=extraction)
+    except HtmlGenerationError as error:
+        _set_html_generation_error(result, error)
+        return
     session = _present_render_bundle("sequence", bundle, var_name, result)
     if session is not None:
         _register_live_view(
@@ -784,11 +801,15 @@ def export_tree_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "tree", extraction):
         return
-    bundle = _compute_tree_render(
-        valobj,
-        traversal_name=resolved_traversal_name,
-        extracted_tree=extraction,
-    )
+    try:
+        bundle = _compute_tree_render(
+            valobj,
+            traversal_name=resolved_traversal_name,
+            extracted_tree=extraction,
+        )
+    except HtmlGenerationError as error:
+        _set_html_generation_error(result, error)
+        return
     session = _present_render_bundle("tree", bundle, var_name, result)
     if session is not None:
         _register_live_view(
@@ -826,11 +847,15 @@ def export_graph_web_command(debugger, command, result, internal_dict):
         return
     if not _validate_visualizable_structure(result, "graph", extraction):
         return
-    bundle = _compute_graph_render(
-        valobj,
-        directed=directed,
-        extracted_graph=extraction,
-    )
+    try:
+        bundle = _compute_graph_render(
+            valobj,
+            directed=directed,
+            extracted_graph=extraction,
+        )
+    except HtmlGenerationError as error:
+        _set_html_generation_error(result, error)
+        return
     session = _present_render_bundle("graph", bundle, var_name, result)
     if session is not None:
         _register_live_view(

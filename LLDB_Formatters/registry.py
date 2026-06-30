@@ -24,16 +24,31 @@ FORMATTER_REGISTRY = []
 COMMAND_REGISTRY = []
 
 _COMMAND_TOKEN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_PYTHON_OBJECT_PATH_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$"
+)
+
+
+def _validate_python_object_path(value):
+    """Return a dotted Python object path safe to interpolate into LLDB commands."""
+
+    if not isinstance(value, str) or not value:
+        raise ValueError("Python object paths must be non-empty strings.")
+    if not _PYTHON_OBJECT_PATH_RE.match(value):
+        raise ValueError(
+            f"Python object path {value!r} must be a dotted identifier path."
+        )
+    return value
 
 
 def _python_object_path(value):
     """Return an LLDB-importable Python path for a callable or class object."""
 
     if isinstance(value, str):
-        return value
+        return _validate_python_object_path(value)
     if not hasattr(value, "__module__") or not hasattr(value, "__name__"):
         raise TypeError("Formatter bindings must be Python paths, callables, or classes.")
-    return f"{value.__module__}.{value.__name__}"
+    return _validate_python_object_path(f"{value.__module__}.{value.__name__}")
 
 
 def _source_plugin_name(source_plugin):

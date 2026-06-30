@@ -30,6 +30,7 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.plugin_api import register_plugin, register_structure_extractor
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.web_visualizer import (
+    HtmlGenerationError,
     _generate_html,
     generate_graph_visualization_html,
     generate_list_visualization_html,
@@ -367,9 +368,8 @@ class TestWebVisualizer(unittest.TestCase):
     def test_generate_html_rejects_template_paths_outside_template_directory(self):
         """Ensure template rendering rejects attempts to escape the template base directory."""
 
-        html = _generate_html("../escape_attempt.html", {})
-
-        self.assertIn("escaped base directory", html)
+        with self.assertRaisesRegex(HtmlGenerationError, "escaped base directory"):
+            _generate_html("../escape_attempt.html", {})
 
     def test_list_visualization_html_respects_visualization_node_limit(self):
         """Ensure list visualization extraction honors the dedicated node cap."""
@@ -388,10 +388,11 @@ class TestWebVisualizer(unittest.TestCase):
     def test_generate_html_reports_unreplaced_placeholders(self):
         """Ensure raw template generation reports unreplaced placeholders."""
 
-        html = _generate_html("tree_visualizer_svg.html", {"__TREE_PAYLOAD__": "[]"})
-
-        self.assertIn("unreplaced placeholders", html)
-        self.assertIn("__TYPE_INFO_HTML__", html)
+        with self.assertRaisesRegex(
+            HtmlGenerationError,
+            r"unreplaced placeholders: __TYPE_INFO_HTML__",
+        ):
+            _generate_html("tree_visualizer_svg.html", {"__TREE_PAYLOAD__": "[]"})
 
     def test_generate_list_visualization_html_can_reuse_pre_extracted_data(self):
         """Ensure list HTML generation can reuse a pre-extracted structure."""

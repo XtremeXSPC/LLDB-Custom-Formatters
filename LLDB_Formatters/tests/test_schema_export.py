@@ -289,7 +289,9 @@ class TestSchemaExport(unittest.TestCase):
         diagnostics = ExtractionDiagnostics("linear")
         diagnostics.note(
             "plugin_adapter",
-            "Matched adapter 'unit_test_adapter' from plugin 'UnitTestPlugin'.",
+            "Matched adapter 'unit_test_adapter'.",
+            source_plugin="UnitTestPlugin",
+            adapter="unit_test_adapter",
         )
         extraction = ExtractedLinearStructure(
             diagnostics=diagnostics,
@@ -307,7 +309,9 @@ class TestSchemaExport(unittest.TestCase):
         diagnostics = ExtractionDiagnostics("tree")
         diagnostics.note(
             "plugin_extractor",
-            "Matched custom extractor 'unit_test_tree' from plugin 'UnitTestPlugin'.",
+            "Matched custom extractor 'unit_test_tree'.",
+            source_plugin="UnitTestPlugin",
+            extractor="unit_test_tree",
         )
         extraction = ExtractedTreeStructure(
             diagnostics=diagnostics,
@@ -319,6 +323,10 @@ class TestSchemaExport(unittest.TestCase):
         payload = serialize_extracted_structure(extraction)
 
         self.assertEqual(payload["plugin"], "UnitTestPlugin")
+        self.assertEqual(
+            payload["diagnostics"]["notes"][0]["metadata"]["source_plugin"],
+            "UnitTestPlugin",
+        )
 
     def test_schema_leaves_plugin_empty_without_provenance_notes(self):
         """Ensure non-plugin structures do not claim a plugin source."""

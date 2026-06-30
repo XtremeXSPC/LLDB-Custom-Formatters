@@ -132,6 +132,11 @@ def find_variable(frame, var_name, result):
 
     valobj = frame.FindVariable(var_name)
     if not _is_valid_handle(valobj):
+        try:
+            valobj = frame.GetValueForVariablePath(var_name)
+        except Exception:
+            valobj = None
+    if not _is_valid_handle(valobj):
         result.SetError(missing_variable_message(var_name))
         return None
     return valobj

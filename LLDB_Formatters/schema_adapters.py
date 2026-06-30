@@ -539,6 +539,8 @@ def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_
         diagnostics.note(
             "plugin_adapter",
             f"Matched adapter '{adapter.name}' from plugin '{adapter.source_plugin}'.",
+            source_plugin=adapter.source_plugin,
+            adapter=adapter.name,
         )
 
     if probe_result is not None and hasattr(diagnostics, "note"):

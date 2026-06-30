@@ -183,6 +183,12 @@ class TestPluginAPI(unittest.TestCase):
                     "LLDB_Formatters.tests.fixtures.fake_plugin.other_command",
                     source_plugin=plugin,
                 )
+            with self.assertRaises(ValueError):
+                register_command_binding(
+                    "bad_unit_plugin_command",
+                    "LLDB_Formatters.tests.fixtures.fake_plugin.unit_command;evil",
+                    source_plugin=plugin,
+                )
         finally:
             del COMMAND_REGISTRY[original_size:]
 

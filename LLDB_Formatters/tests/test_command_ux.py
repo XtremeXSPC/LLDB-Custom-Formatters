@@ -42,6 +42,7 @@ from LLDB_Formatters.tree import (
     pptree_preorder_command,
 )
 from LLDB_Formatters.web_visualizer import (
+    HtmlGenerationError,
     export_graph_web_command,
     export_list_web_command,
     export_tree_web_command,
@@ -69,16 +70,26 @@ class MockResult:
 
 
 def _make_debugger(
-    frame_valid=True, values=None, target_valid=True, process_valid=True, thread_valid=True
+    frame_valid=True,
+    values=None,
+    value_paths=None,
+    target_valid=True,
+    process_valid=True,
+    thread_valid=True,
 ):
     """Build a debugger mock with configurable execution-context validity."""
 
     if values is None:
         values = {}
+    if value_paths is None:
+        value_paths = {}
 
     frame = Mock()
     frame.IsValid.return_value = frame_valid
     frame.FindVariable.side_effect = lambda variable_name: values.get(variable_name)
+    frame.GetValueForVariablePath.side_effect = lambda variable_name: value_paths.get(
+        variable_name
+    )
 
     thread = Mock()
     thread.IsValid.return_value = thread_valid
@@ -278,6 +289,21 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         export_tree_web_command(debugger, "my_tree sideways", result, {})
+
+        self.assertIn("Invalid tree traversal 'sideways'.", result.error)
+
+    def test_export_tree_validates_traversal_argument(self):
+        """Ensure export_tree rejects unsupported traversal names."""
+
+        tree_value = MockSBValue(
+            children={"root": MockSBValue(0, is_pointer=True), "size": MockSBValue(0)},
+            name="my_tree",
+            type_name="MyBinaryTree<int>",
+        )
+        debugger = _make_debugger(values={"my_tree": tree_value})
+        result = MockResult()
+
+        export_tree_command(debugger, "my_tree tree.dot sideways", result, {})
 
         self.assertIn("Invalid tree traversal 'sideways'.", result.error)
 
@@ -506,6 +532,54 @@ class TestCommandUX(unittest.TestCase):
         self.assertIsNone(result.error)
         self.assertTrue(result.messages)
         self.assertIn("Formatter explanation for 'quoted tree'", result.messages[0])
+
+    def test_commands_support_value_paths_when_plain_lookup_misses(self):
+        """Ensure commands can resolve dotted and indexed LLDB value paths."""
+
+        node = MockSBValue(
+            children={"value": MockSBValue(10), "next": None},
+            type_name="MyListNode<int>",
+            address=0x10,
+        )
+        list_value = MockSBValue(
+            children={"head": node, "size": MockSBValue(1)},
+            name="member",
+            type_name="MyLinkedList<int>",
+        )
+        debugger = _make_debugger(value_paths={"owner.member": list_value})
+        result = MockResult()
+
+        formatter_export_json_command(debugger, "owner.member", result, {})
+
+        self.assertIsNone(result.error)
+        payload = json.loads(result.messages[0])
+        self.assertEqual(payload["display_name"], "owner.member")
+        self.assertEqual([item["value"] for item in payload["items"]], ["10"])
+
+    def test_web_commands_report_template_generation_errors(self):
+        """Ensure broken visualizer templates fail as command errors."""
+
+        node = MockSBValue(
+            children={"value": MockSBValue(10), "next": None},
+            type_name="MyListNode<int>",
+            address=0x10,
+        )
+        list_value = MockSBValue(
+            children={"head": node, "size": MockSBValue(1)},
+            name="my_list",
+            type_name="MyLinkedList<int>",
+        )
+        debugger = _make_debugger(values={"my_list": list_value})
+        result = MockResult()
+
+        with patch(
+            "LLDB_Formatters.web_visualizer._generate_html",
+            side_effect=HtmlGenerationError("template boom"),
+        ):
+            export_list_web_command(debugger, "my_list", result, {})
+
+        self.assertEqual(result.error, "template boom")
+        self.assertEqual(result.messages, [])
 
     def test_formatter_export_json_reports_usage_for_extra_arguments(self):
         """Ensure formatter_export_json rejects unexpected extra arguments."""

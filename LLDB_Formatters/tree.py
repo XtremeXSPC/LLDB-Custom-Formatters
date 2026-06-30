@@ -12,6 +12,8 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import shlex
+
 from .command_helpers import (
     empty_structure_message,
     find_variable,
@@ -486,15 +488,31 @@ def export_tree_command(debugger, command, result, internal_dict):
         command,
         result,
         "export_tree",
-        "<variable> [file.dot] [order]",
+        "<variable> [file.dot] [preorder|inorder|postorder]",
         min_args=1,
     )
     if not args or not frame:
+        return
+    if len(args) > 3:
+        set_usage_error(
+            result,
+            "export_tree",
+            "<variable> [file.dot] [preorder|inorder|postorder]",
+        )
         return
 
     var_name = args[0]
     output_filename = args[1] if len(args) > 1 else "tree.dot"
     traversal_order = args[2].lower() if len(args) > 2 else None
+    if traversal_order is not None:
+        try:
+            _, traversal_order = create_tree_traversal_strategy(
+                traversal_order,
+                default_mode="preorder",
+            )
+        except ValueError as error:
+            result.SetError(str(error))
+            return
 
     try:
         output_path = normalize_output_path(output_filename)
@@ -525,8 +543,6 @@ def export_tree_command(debugger, command, result, internal_dict):
         "postorder": PostOrderTreeStrategy(),
     }
 
-    # Determine the strategy and whether to annotate the graph.
-    # If an invalid order is given, we default to preorder without annotation.
     if traversal_order in strategy_map:
         strategy = strategy_map[traversal_order]
         should_annotate = True
@@ -551,8 +567,9 @@ def export_tree_command(debugger, command, result, internal_dict):
         with open(output_path, "w") as f:
             f.write(dot_content)
         result.AppendMessage(f"Successfully exported tree to '{output_path}'.")
+        quoted_output_path = shlex.quote(output_path)
         result.AppendMessage(
-            f"To generate the image, run: dot -Tpng -Gdpi=300 {output_path} -o tree.png"
+            f"To generate the image, run: dot -Tpng -Gdpi=300 {quoted_output_path} -o tree.png"
         )
     except IOError as e:
         result.SetError(f"Failed to write to file '{output_path}': {e}")

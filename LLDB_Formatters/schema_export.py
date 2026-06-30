@@ -65,6 +65,7 @@ def _diagnostics_payload(diagnostics: Optional[ExtractionDiagnostics]):
             {
                 "code": note.code,
                 "message": note.message,
+                "metadata": dict(getattr(note, "metadata", {})),
             }
             for note in diagnostics.notes
         ],
@@ -104,6 +105,13 @@ def _annotate_plugin(payload):
     for note in payload["diagnostics"]["notes"]:
         if note["code"] not in {"plugin_extractor", "plugin_adapter"}:
             continue
+        metadata = note.get("metadata") or {}
+        source_plugin = metadata.get("source_plugin") or metadata.get("plugin")
+        if source_plugin:
+            payload["plugin"] = str(source_plugin)
+            return payload
+
+        # Compatibility for pre-metadata diagnostics created outside the core.
         message = note["message"]
         marker = "from plugin '"
         if marker in message:

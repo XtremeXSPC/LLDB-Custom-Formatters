@@ -62,6 +62,7 @@ class ExtractionNote:
 
     code: str
     message: str
+    metadata: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -91,14 +92,23 @@ class ExtractionDiagnostics:
         debug_print(f"[{self.structure_kind}] warning {code}: {message}")
         self.warnings.append(ExtractionWarning(code=code, message=message))
 
-    def note(self, code: str, message: str) -> None:
+    def note(self, code: str, message: str, **metadata) -> None:
         """Append one informational note unless it is already present."""
 
+        metadata_payload = {
+            key: value for key, value in metadata.items() if value is not None
+        }
         for existing in self.notes:
-            if existing.code == code and existing.message == message:
+            if (
+                existing.code == code
+                and existing.message == message
+                and existing.metadata == metadata_payload
+            ):
                 return
         debug_print(f"[{self.structure_kind}] note {code}: {message}")
-        self.notes.append(ExtractionNote(code=code, message=message))
+        self.notes.append(
+            ExtractionNote(code=code, message=message, metadata=metadata_payload)
+        )
 
     def compact_summary(self) -> str:
         """Render diagnostics as a compact suffix suitable for formatter summaries."""
@@ -499,6 +509,8 @@ def _annotate_custom_extraction(extraction, registration):
     diagnostics.note(
         "plugin_extractor",
         f"Matched custom extractor '{registration.name}'{source}.",
+        source_plugin=registration.source_plugin,
+        extractor=registration.name,
     )
     return extraction
 
