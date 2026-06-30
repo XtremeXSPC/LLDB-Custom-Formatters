@@ -302,12 +302,23 @@ def snapshot_array_storage(value, *, max_items=None):
     visible_declared_size = declared_size
     if visible_declared_size is None:
         visible_declared_size = _safe_child_count(visible_source)
+    if capacity is None and probe.kind in (
+        ArrayStorageKind.INLINE,
+        ArrayStorageKind.VISIBLE_CHILDREN,
+    ):
+        capacity = _safe_child_count(visible_source) or visible_declared_size
     if probe.kind == ArrayStorageKind.RING and capacity is None:
         capacity = _safe_child_count(visible_source) or visible_declared_size
     if probe.kind == ArrayStorageKind.RING and capacity is not None:
         child_limit = capacity
     else:
-        child_limit = max_items if max_items is not None else visible_declared_size
+        child_limit = visible_declared_size
+        if max_items is not None:
+            child_limit = (
+                min(max_items, visible_declared_size)
+                if visible_declared_size is not None
+                else max_items
+            )
     visible_values = tuple(_visible_children(visible_source, max_items=child_limit))
     if probe.kind == ArrayStorageKind.RING and visible_values and declared_size is not None:
         visible_values = _materialize_logical_ring(

@@ -52,6 +52,7 @@ class StorageSequencePlan:
 
     label: str
     tokens: tuple[str, ...]
+    sequence_kind: str
     storage_fields: tuple[str, ...] = ()
     order: SequenceOrder = SequenceOrder.NATURAL
 
@@ -60,20 +61,29 @@ STORAGE_SEQUENCE_PLANS = (
     StorageSequencePlan(
         label="stack",
         tokens=("ArrayStack", "StaticStack"),
+        sequence_kind="stack",
         order=SequenceOrder.REVERSED_WHEN_COMPLETE,
     ),
     StorageSequencePlan(
         label="queue",
-        tokens=("CircularArrayQueue", "StaticQueue", "CircularArrayDeque"),
+        tokens=("CircularArrayQueue", "StaticQueue"),
+        sequence_kind="queue",
+    ),
+    StorageSequencePlan(
+        label="deque",
+        tokens=("CircularArrayDeque",),
+        sequence_kind="deque",
     ),
     StorageSequencePlan(
         label="heap",
         tokens=("PriorityQueue",),
+        sequence_kind="array",
         storage_fields=("heap_", "heap"),
     ),
     StorageSequencePlan(
         label="heap",
         tokens=("MaxHeap", "MinHeap", "DAryHeap", "MaxDAryHeap", "MinDAryHeap"),
+        sequence_kind="array",
         storage_fields=("data_", "data"),
     ),
 )
@@ -185,6 +195,71 @@ def _size_field_from_snapshot(snapshot):
     return probe.size_field if probe else None
 
 
+def _capacity_field_from_snapshot(snapshot):
+    """Return the resolved capacity field from a storage snapshot."""
+
+    probe = snapshot.probe
+    return probe.capacity_field if probe else None
+
+
+def _effective_capacity(snapshot, values):
+    """Return a non-shrinking capacity for the extracted sequence grid."""
+
+    materialized_count = len(values)
+    capacity = snapshot.capacity
+    if capacity is None:
+        return None
+    return max(int(capacity), materialized_count)
+
+
+def _array_sequence_kind(value, snapshot):
+    """Return the user-facing sequence kind for an ADS array-like container."""
+
+    type_name = _safe_type_name(value)
+    if _type_has_token(type_name, "CircularArray"):
+        return "ring"
+    if _type_has_token(type_name, "GapBuffer"):
+        return "gap-buffer"
+    if _type_has_token(type_name, "DynamicArray") or _type_has_token(
+        type_name,
+        "StaticVector",
+    ):
+        return "vector"
+    if _type_has_token(type_name, "ArrayView") or _type_has_token(
+        type_name,
+        "StaticArray",
+    ):
+        return "array"
+    if snapshot.storage_kind == "ring":
+        return "ring"
+    if snapshot.storage_kind == "gap":
+        return "gap-buffer"
+    return "array"
+
+
+def _ring_markers(sequence_kind, snapshot, values):
+    """Return logical front/rear marker indices for materialized ring buffers."""
+
+    if sequence_kind not in {"ring", "queue", "deque"}:
+        return None, None
+    if snapshot.storage_kind != "ring" or not values:
+        return None, None
+    return 0, len(values) - 1
+
+
+def _apply_sequence_metadata(extraction, *, snapshot, values, sequence_kind):
+    """Populate optional sequence-view metadata on a linear extraction."""
+
+    front_index, rear_index = _ring_markers(sequence_kind, snapshot, values)
+    extraction.capacity = _effective_capacity(snapshot, values)
+    extraction.capacity_field = _capacity_field_from_snapshot(snapshot)
+    extraction.sequence_kind = sequence_kind
+    extraction.front_index = front_index
+    extraction.rear_index = rear_index
+    extraction.is_contiguous = True
+    return extraction
+
+
 def _populate_linear_nodes(extraction, values):
     """Append normalized linear nodes for a materialized sequence."""
 
@@ -243,6 +318,12 @@ def _extract_array_sequence(value, max_items=None):
         is_empty=len(snapshot.values) == 0,
         truncated=snapshot.truncated,
     )
+    _apply_sequence_metadata(
+        extraction,
+        snapshot=snapshot,
+        values=snapshot.values,
+        sequence_kind=_array_sequence_kind(value, snapshot),
+    )
     diagnostics.note(
         "algodatastruct_sequence",
         f"Extracted array-like storage as {snapshot.storage_kind} sequence.",
@@ -272,6 +353,12 @@ def _extract_storage_sequence(value, max_items=None):
         size_field=_size_field_from_snapshot(snapshot),
         is_empty=len(values) == 0,
         truncated=snapshot.truncated,
+    )
+    _apply_sequence_metadata(
+        extraction,
+        snapshot=snapshot,
+        values=values,
+        sequence_kind=plan.sequence_kind,
     )
     diagnostics.note(
         "algodatastruct_sequence",

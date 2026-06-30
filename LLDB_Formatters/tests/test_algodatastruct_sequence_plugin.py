@@ -73,8 +73,14 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
         self.assertEqual(kind, "custom:algodatastruct_array_sequence")
         self.assertEqual(_value_texts(extraction), ["10", "20", "30"])
         self.assertEqual(extraction.size, 3)
+        self.assertEqual(extraction.capacity, 8)
+        self.assertEqual(extraction.capacity_field, "capacity_")
+        self.assertEqual(extraction.sequence_kind, "vector")
         self.assertEqual(extraction.head_field, "data_")
         self.assertEqual(extraction.size_field, "size_")
+        self.assertIsNone(extraction.front_index)
+        self.assertIsNone(extraction.rear_index)
+        self.assertTrue(extraction.is_contiguous)
         self.assertFalse(extraction.truncated)
         self.assertIn("size = 3, [10 -> 20 -> 30]", summary)
         self.assertIn("algodatastruct_sequence", report)
@@ -103,7 +109,37 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
         self.assertEqual(kind, "custom:algodatastruct_array_sequence")
         self.assertEqual(_value_texts(extraction), ["10", "20", "100"])
         self.assertEqual(extraction.size, 3)
+        self.assertEqual(extraction.capacity, 4)
+        self.assertEqual(extraction.capacity_field, "capacity_")
+        self.assertEqual(extraction.sequence_kind, "ring")
+        self.assertEqual(extraction.front_index, 0)
+        self.assertEqual(extraction.rear_index, 2)
+        self.assertTrue(extraction.is_contiguous)
         self.assertIn("size = 3, [10 -> 20 -> 100]", summary)
+
+    def test_extracts_static_vector_capacity_metadata(self):
+        """Ensure StaticVector exposes fixed inline capacity for grid views."""
+
+        vector_value = MockSBValue(
+            children={
+                "storage_": MockSBValueContainer(
+                    [MockSBValue(1), MockSBValue(2), MockSBValue(None), MockSBValue(None)]
+                ),
+                "size_": MockSBValue(2),
+            },
+            name="small_vector",
+            type_name="ads::arrays::StaticVector<int, 4>",
+        )
+
+        kind, extraction = extract_supported_structure(vector_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["1", "2"])
+        self.assertEqual(extraction.size, 2)
+        self.assertEqual(extraction.capacity, 4)
+        self.assertIsNone(extraction.capacity_field)
+        self.assertEqual(extraction.sequence_kind, "vector")
+        self.assertTrue(extraction.is_contiguous)
 
     def test_extracts_static_array_inline_storage(self):
         """Ensure fixed inline storage works without an explicit size field."""
@@ -248,6 +284,12 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
 
         self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
         self.assertEqual(_value_texts(extraction), ["10", "20", "100"])
+        self.assertEqual(extraction.capacity, 4)
+        self.assertEqual(extraction.capacity_field, "capacity_")
+        self.assertEqual(extraction.sequence_kind, "queue")
+        self.assertEqual(extraction.front_index, 0)
+        self.assertEqual(extraction.rear_index, 2)
+        self.assertTrue(extraction.is_contiguous)
 
     def test_extracts_priority_queue_heap_storage(self):
         """Ensure priority queues expose their heap array storage."""
