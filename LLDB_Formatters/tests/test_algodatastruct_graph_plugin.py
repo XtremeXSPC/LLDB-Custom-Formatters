@@ -120,7 +120,7 @@ class TestAlgoDataStructGraphPlugin(unittest.TestCase):
             children={
                 "vertices_": MockSBValueContainer(
                     [
-                        _vertex(10, [1, 9], 0x1000),
+                        _vertex(10, [1, -1, 9], 0x1000),
                         _vertex(20, [], 0x2000),
                     ]
                 ),

@@ -122,6 +122,74 @@ def _safe_child_count(value):
         return 0
 
 
+def _safe_positive_int(value):
+    """Return `value` when it is a positive integer, otherwise `None`."""
+
+    if isinstance(value, int) and value > 0:
+        return value
+    return None
+
+
+def _safe_type(value):
+    """Return the LLDB type for a value when available."""
+
+    try:
+        return value.GetType()
+    except Exception:
+        return None
+
+
+def _safe_type_byte_size(type_obj):
+    """Return the byte size for an LLDB type when it is a positive integer."""
+
+    if type_obj is None:
+        return None
+    try:
+        return _safe_positive_int(type_obj.GetByteSize())
+    except Exception:
+        return None
+
+
+def _safe_value_address(value):
+    """Return a value's load/file address when LLDB exposes one."""
+
+    if not _safe_is_valid(value):
+        return 0
+    try:
+        address = value.GetAddress()
+        file_address = address.GetFileAddress()
+    except Exception:
+        return 0
+    return file_address if isinstance(file_address, int) and file_address >= 0 else 0
+
+
+def _container_template_element_type(value):
+    """Return the first template argument type for ADS containers when usable."""
+
+    type_obj = _safe_type(value)
+    if type_obj is None:
+        return None
+    try:
+        element_type = type_obj.GetTemplateArgumentType(0)
+    except Exception:
+        return None
+    return element_type if _safe_type_byte_size(element_type) else None
+
+
+def _inline_storage_capacity(storage_value, element_type, fallback_size=None):
+    """Infer how many typed elements fit in raw inline storage."""
+
+    storage_byte_size = _safe_type_byte_size(_safe_type(storage_value))
+    element_size = _safe_type_byte_size(element_type)
+    if storage_byte_size and element_size:
+        return max(fallback_size or 0, storage_byte_size // element_size)
+
+    child_count = _safe_child_count(storage_value)
+    if child_count:
+        return max(fallback_size or 0, child_count)
+    return fallback_size
+
+
 def _visible_children(value, max_items=None):
     """Yield valid children from values that expose indexed child access."""
 
@@ -129,6 +197,15 @@ def _visible_children(value, max_items=None):
     if max_items is not None:
         child_count = min(child_count, max_items)
     for index in range(child_count):
+        child = _safe_child_at_index(value, index)
+        if child is not None:
+            yield child
+
+
+def _visible_children_at_indices(value, indices):
+    """Yield visible children at selected physical indices."""
+
+    for index in indices:
         child = _safe_child_at_index(value, index)
         if child is not None:
             yield child
@@ -155,34 +232,56 @@ def _pointer_element_type(pointer_value, pointee_value):
     return None
 
 
-def _materialize_addressed_elements(container, data_pointer, size, max_items=None):
+def _limited_indices(size, max_items=None):
+    """Return the physical indices to materialize from a contiguous range."""
+
+    element_count = min(size, max_items) if max_items is not None else size
+    return tuple(range(max(0, element_count)))
+
+
+def _ring_physical_indices(logical_start, size, capacity, max_items=None):
+    """Return physical storage indices for the requested logical ring prefix."""
+
+    if capacity is None or capacity <= 0 or size is None:
+        return ()
+    count = min(size, max_items) if max_items is not None else size
+    return tuple((logical_start + offset) % capacity for offset in range(max(0, count)))
+
+
+def _materialize_addressed_elements(
+    container,
+    data_pointer,
+    size,
+    *,
+    max_items=None,
+    indices=None,
+    element_type=None,
+    base_address=None,
+):
     """Yield array elements by walking resolved contiguous storage."""
 
-    base_address = get_raw_pointer(data_pointer)
+    if base_address is None:
+        base_address = get_raw_pointer(data_pointer)
     if not base_address:
         return ()
 
-    first_value = dereference_pointer_like(data_pointer)
-    element_type = _pointer_element_type(data_pointer, first_value)
+    if element_type is None:
+        first_value = dereference_pointer_like(data_pointer)
+        element_type = _pointer_element_type(data_pointer, first_value)
     if element_type is None:
         return ()
 
-    try:
-        element_size = element_type.GetByteSize()
-    except Exception:
-        element_size = 0
-    if not isinstance(element_size, int):
-        return ()
-    if element_size <= 0:
+    element_size = _safe_type_byte_size(element_type)
+    if element_size is None:
         return ()
 
-    element_count = min(size, max_items) if max_items is not None else size
+    physical_indices = tuple(indices) if indices is not None else _limited_indices(size, max_items)
     values = []
-    for index in range(element_count):
+    for logical_index, physical_index in enumerate(physical_indices):
         try:
             value = container.CreateValueFromAddress(
-                f"[{index}]",
-                base_address + (index * element_size),
+                f"[{logical_index}]",
+                base_address + (physical_index * element_size),
                 element_type,
             )
         except Exception:
@@ -239,18 +338,6 @@ def _field_unsigned(value, field_name, default=None):
     return _safe_unsigned(child, default=default) if child else default
 
 
-def _materialize_logical_ring(values, logical_start, size, max_items=None):
-    """Return visible ring-buffer values in logical order."""
-
-    if not values:
-        return ()
-    count = min(size, max_items) if max_items is not None else size
-    ordered = []
-    for logical_index in range(count):
-        ordered.append(values[(logical_start + logical_index) % len(values)])
-    return tuple(ordered)
-
-
 def snapshot_array_storage(value, *, max_items=None):
     """Return a materialized ADS array-like snapshot when debugger data permits it."""
 
@@ -274,24 +361,65 @@ def snapshot_array_storage(value, *, max_items=None):
         else None
     )
     if data_member and declared_size is not None:
-        values = _materialize_addressed_elements(
-            value,
-            data_member,
-            capacity if probe.kind == ArrayStorageKind.RING and capacity else declared_size,
-            max_items=None if probe.kind == ArrayStorageKind.RING else max_items,
-        )
-        if values:
-            if probe.kind == ArrayStorageKind.RING:
-                values = _materialize_logical_ring(
-                    values,
+        if probe.kind == ArrayStorageKind.RING and capacity:
+            values = _materialize_addressed_elements(
+                value,
+                data_member,
+                capacity,
+                indices=_ring_physical_indices(
                     logical_start or 0,
                     declared_size,
+                    capacity,
                     max_items=max_items,
-                )
+                ),
+            )
+        else:
+            values = _materialize_addressed_elements(
+                value,
+                data_member,
+                declared_size,
+                max_items=max_items,
+            )
+        if values:
             return DynamicArraySnapshot(
                 values=values,
                 declared_size=declared_size,
                 capacity=capacity,
+                logical_start=logical_start,
+                storage_kind=probe.kind.value,
+                truncated=max_items is not None and declared_size > max_items,
+                probe=probe,
+            )
+
+    if inline_storage_member and declared_size is not None:
+        inline_capacity = _inline_storage_capacity(
+            inline_storage_member,
+            _container_template_element_type(value),
+            fallback_size=capacity or declared_size,
+        )
+        if probe.kind == ArrayStorageKind.RING and inline_capacity:
+            inline_indices = _ring_physical_indices(
+                logical_start or 0,
+                declared_size,
+                inline_capacity,
+                max_items=max_items,
+            )
+        else:
+            inline_indices = None
+        values = _materialize_addressed_elements(
+            value,
+            inline_storage_member,
+            declared_size,
+            max_items=max_items,
+            indices=inline_indices,
+            element_type=_container_template_element_type(value),
+            base_address=_safe_value_address(inline_storage_member),
+        )
+        if values:
+            return DynamicArraySnapshot(
+                values=values,
+                declared_size=declared_size,
+                capacity=inline_capacity or capacity,
                 logical_start=logical_start,
                 storage_kind=probe.kind.value,
                 truncated=max_items is not None and declared_size > max_items,
@@ -306,11 +434,39 @@ def snapshot_array_storage(value, *, max_items=None):
         ArrayStorageKind.INLINE,
         ArrayStorageKind.VISIBLE_CHILDREN,
     ):
-        capacity = _safe_child_count(visible_source) or visible_declared_size
+        if inline_storage_member:
+            capacity = _inline_storage_capacity(
+                inline_storage_member,
+                _container_template_element_type(value),
+                fallback_size=visible_declared_size,
+            )
+        else:
+            capacity = _safe_child_count(visible_source) or visible_declared_size
     if probe.kind == ArrayStorageKind.RING and capacity is None:
-        capacity = _safe_child_count(visible_source) or visible_declared_size
-    if probe.kind == ArrayStorageKind.RING and capacity is not None:
-        child_limit = capacity
+        if inline_storage_member:
+            capacity = _inline_storage_capacity(
+                inline_storage_member,
+                _container_template_element_type(value),
+                fallback_size=visible_declared_size,
+            )
+        else:
+            capacity = _safe_child_count(visible_source) or visible_declared_size
+    if (
+        probe.kind == ArrayStorageKind.RING
+        and capacity is not None
+        and visible_declared_size is not None
+    ):
+        visible_values = tuple(
+            _visible_children_at_indices(
+                visible_source,
+                _ring_physical_indices(
+                    logical_start or 0,
+                    visible_declared_size,
+                    capacity,
+                    max_items=max_items,
+                ),
+            )
+        )
     else:
         child_limit = visible_declared_size
         if max_items is not None:
@@ -319,14 +475,7 @@ def snapshot_array_storage(value, *, max_items=None):
                 if visible_declared_size is not None
                 else max_items
             )
-    visible_values = tuple(_visible_children(visible_source, max_items=child_limit))
-    if probe.kind == ArrayStorageKind.RING and visible_values and declared_size is not None:
-        visible_values = _materialize_logical_ring(
-            visible_values,
-            logical_start or 0,
-            declared_size,
-            max_items=max_items,
-        )
+        visible_values = tuple(_visible_children(visible_source, max_items=child_limit))
 
     return DynamicArraySnapshot(
         values=visible_values,

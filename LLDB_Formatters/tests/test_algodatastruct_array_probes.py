@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import unittest
+from unittest.mock import Mock
 
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
 from Pretty_LLDB_AlgoDataStruct.pretty_lldb_algodatastruct.array_probes import (
@@ -24,6 +25,26 @@ def _values(snapshot):
     """Return scalar values from a snapshot's materialized mock values."""
 
     return [value.GetValue() for value in snapshot.values]
+
+
+def _element_type(byte_size=4):
+    """Return a mock LLDB element type with a stable byte size."""
+
+    element_type = Mock()
+    element_type.GetByteSize.return_value = byte_size
+    return element_type
+
+
+def _byte_storage(address, byte_size):
+    """Return a byte-backed inline-storage mock at a stable address."""
+
+    storage = MockSBValue(
+        name="storage_",
+        address=address,
+        type_name=f"std::byte[{byte_size}]",
+    )
+    storage.GetType().GetByteSize.return_value = byte_size
+    return storage
 
 
 class TestAlgoDataStructArrayProbes(unittest.TestCase):
@@ -141,6 +162,59 @@ class TestAlgoDataStructArrayProbes(unittest.TestCase):
 
         self.assertEqual(probe.kind, ArrayStorageKind.RING)
         self.assertEqual(probe.inline_storage_field, "storage_")
+        self.assertEqual(snapshot.capacity, 4)
+        self.assertEqual(snapshot.logical_start, 1)
+        self.assertEqual(_values(snapshot), ["10", "20", "30"])
+
+    def test_static_vector_probe_materializes_byte_backed_inline_storage(self):
+        """Ensure raw std::byte storage is read as typed StaticVector elements."""
+
+        storage = _byte_storage(0x5000, 16)
+        vector_value = MockSBValue(
+            children={
+                "storage_": storage,
+                "size_": MockSBValue(2),
+            },
+            type_name="ads::arrays::StaticVector<int, 4>",
+            address_map={
+                0x5000: MockSBValue(1),
+                0x5004: MockSBValue(2),
+                0x5008: MockSBValue(99),
+                0x500C: MockSBValue(100),
+            },
+        )
+        vector_value.GetType().GetTemplateArgumentType.return_value = _element_type(4)
+
+        snapshot = snapshot_array_storage(vector_value)
+
+        self.assertEqual(snapshot.storage_kind, "inline")
+        self.assertEqual(snapshot.capacity, 4)
+        self.assertEqual(snapshot.declared_size, 2)
+        self.assertEqual(_values(snapshot), ["1", "2"])
+
+    def test_static_queue_probe_materializes_byte_backed_ring_storage(self):
+        """Ensure raw std::byte ring storage honors the queue front index."""
+
+        storage = _byte_storage(0x6000, 16)
+        queue_value = MockSBValue(
+            children={
+                "storage_": storage,
+                "front_": MockSBValue(1),
+                "size_": MockSBValue(3),
+            },
+            type_name="ads::queues::StaticQueue<int, 4>",
+            address_map={
+                0x6000: MockSBValue(99),
+                0x6004: MockSBValue(10),
+                0x6008: MockSBValue(20),
+                0x600C: MockSBValue(30),
+            },
+        )
+        queue_value.GetType().GetTemplateArgumentType.return_value = _element_type(4)
+
+        snapshot = snapshot_array_storage(queue_value)
+
+        self.assertEqual(snapshot.storage_kind, "ring")
         self.assertEqual(snapshot.capacity, 4)
         self.assertEqual(snapshot.logical_start, 1)
         self.assertEqual(_values(snapshot), ["10", "20", "30"])

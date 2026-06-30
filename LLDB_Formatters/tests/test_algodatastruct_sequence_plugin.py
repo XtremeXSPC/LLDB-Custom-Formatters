@@ -12,6 +12,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import unittest
+from unittest.mock import Mock
 
 from LLDB_Formatters.diagnostics import format_extraction_report
 from LLDB_Formatters.extraction import extract_supported_structure
@@ -40,6 +41,26 @@ def _value_texts(extraction):
     """Return extracted sequence values in traversal order."""
 
     return [node.value for node in extraction.nodes]
+
+
+def _element_type(byte_size=4):
+    """Return a mock LLDB element type with a stable byte size."""
+
+    element_type = Mock()
+    element_type.GetByteSize.return_value = byte_size
+    return element_type
+
+
+def _byte_storage(address, byte_size):
+    """Return a byte-backed inline-storage mock at a stable address."""
+
+    storage = MockSBValue(
+        name="storage_",
+        address=address,
+        type_name=f"std::byte[{byte_size}]",
+    )
+    storage.GetType().GetByteSize.return_value = byte_size
+    return storage
 
 
 class TestAlgoDataStructSequencePlugin(unittest.TestCase):
@@ -140,6 +161,34 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
         self.assertIsNone(extraction.capacity_field)
         self.assertEqual(extraction.sequence_kind, "vector")
         self.assertTrue(extraction.is_contiguous)
+
+    def test_extracts_static_vector_from_byte_backed_storage(self):
+        """Ensure StaticVector byte storage is materialized as typed elements."""
+
+        storage = _byte_storage(0x5000, 16)
+        vector_value = MockSBValue(
+            children={
+                "storage_": storage,
+                "size_": MockSBValue(2),
+            },
+            name="small_vector",
+            type_name="ads::arrays::StaticVector<int, 4>",
+            address_map={
+                0x5000: MockSBValue(1),
+                0x5004: MockSBValue(2),
+                0x5008: MockSBValue(99),
+                0x500C: MockSBValue(100),
+            },
+        )
+        vector_value.GetType().GetTemplateArgumentType.return_value = _element_type(4)
+
+        kind, extraction = extract_supported_structure(vector_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_array_sequence")
+        self.assertEqual(_value_texts(extraction), ["1", "2"])
+        self.assertEqual(extraction.size, 2)
+        self.assertEqual(extraction.capacity, 4)
+        self.assertEqual(extraction.head_field, "storage_")
 
     def test_extracts_static_array_inline_storage(self):
         """Ensure fixed inline storage works without an explicit size field."""
@@ -263,6 +312,34 @@ class TestAlgoDataStructSequencePlugin(unittest.TestCase):
         self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
         self.assertEqual(_value_texts(extraction), ["10", "20", "30"])
         self.assertEqual(extraction.head_field, "storage_")
+
+    def test_extracts_static_queue_from_byte_backed_ring_storage(self):
+        """Ensure StaticQueue byte storage preserves logical FIFO order."""
+
+        storage = _byte_storage(0x6000, 16)
+        queue_value = MockSBValue(
+            children={
+                "storage_": storage,
+                "front_": MockSBValue(1),
+                "size_": MockSBValue(3),
+            },
+            type_name="ads::queues::StaticQueue<int, 4>",
+            address_map={
+                0x6000: MockSBValue(99),
+                0x6004: MockSBValue(10),
+                0x6008: MockSBValue(20),
+                0x600C: MockSBValue(30),
+            },
+        )
+        queue_value.GetType().GetTemplateArgumentType.return_value = _element_type(4)
+
+        kind, extraction = extract_supported_structure(queue_value)
+
+        self.assertEqual(kind, "custom:algodatastruct_storage_sequence")
+        self.assertEqual(_value_texts(extraction), ["10", "20", "30"])
+        self.assertEqual(extraction.capacity, 4)
+        self.assertEqual(extraction.front_index, 0)
+        self.assertEqual(extraction.rear_index, 2)
 
     def test_extracts_circular_array_queue_storage(self):
         """Ensure dynamic circular queues preserve logical FIFO order."""

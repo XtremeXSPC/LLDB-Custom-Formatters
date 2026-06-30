@@ -184,7 +184,11 @@ def _record_edge(
 ):
     """Add one edge when the referenced destination vertex exists."""
 
-    if destination_index is None or destination_index >= len(vertex_addresses):
+    if (
+        destination_index is None
+        or destination_index < 0
+        or destination_index >= len(vertex_addresses)
+    ):
         diagnostics.warn(
             "invalid_vertex_index",
             f"Skipped edge from vertex {source_record.index} to invalid vertex index {destination_index}.",

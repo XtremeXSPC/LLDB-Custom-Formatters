@@ -17,6 +17,7 @@ from typing import Iterable, Optional
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 _TREE_WEB_X_SPACING = 90
 _TREE_WEB_Y_SPACING = 90
+_SEQUENCE_MAX_RENDERED_CELLS = 256
 
 
 def _hex_address(address):
@@ -356,10 +357,16 @@ def build_sequence_renderer_payload(extracted_list):
 
     size = len(cells)
     capacity = extracted_list.capacity
+    effective_capacity = size
+    rendered_capacity = size
+    capacity_truncated = False
     # Only pad with free slots when the reported capacity is a sane, larger
     # number; never invent a smaller capacity than the data we actually have.
     if isinstance(capacity, int) and capacity > size:
-        for index in range(size, capacity):
+        effective_capacity = capacity
+        rendered_capacity = max(size, min(capacity, _SEQUENCE_MAX_RENDERED_CELLS))
+        capacity_truncated = rendered_capacity < capacity
+        for index in range(size, rendered_capacity):
             cells.append(
                 {
                     "index": index,
@@ -369,7 +376,6 @@ def build_sequence_renderer_payload(extracted_list):
                     "state": "free",
                 }
             )
-        effective_capacity = capacity
     else:
         effective_capacity = size
 
@@ -385,6 +391,8 @@ def build_sequence_renderer_payload(extracted_list):
         "cells": cells,
         "size": extracted_list.size if extracted_list.size is not None else size,
         "capacity": effective_capacity,
+        "rendered_capacity": rendered_capacity,
+        "capacity_truncated": capacity_truncated,
         "markers": markers,
         "sequence_kind": extracted_list.sequence_kind,
         "is_contiguous": extracted_list.is_contiguous,

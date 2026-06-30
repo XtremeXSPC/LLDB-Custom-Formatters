@@ -26,6 +26,7 @@ from LLDB_Formatters.extraction import (
 from LLDB_Formatters.renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
+    build_sequence_renderer_payload,
     build_tree_renderer_payload,
     render_graph_dot,
     render_tree_dot,
@@ -94,6 +95,29 @@ class TestRenderers(unittest.TestCase):
                 "is_cycle_edge": False,
             },
         )
+
+    def test_build_sequence_renderer_payload_caps_free_capacity_cells(self):
+        """Ensure huge reserved capacity does not explode web payload size."""
+
+        extracted_list = ExtractedLinearStructure(
+            size=2,
+            capacity=1000,
+            is_contiguous=True,
+            sequence_kind="ring",
+            nodes=[
+                LinearNode(address=0x10, value="10"),
+                LinearNode(address=0x20, value="20"),
+            ],
+        )
+
+        payload = build_sequence_renderer_payload(extracted_list)
+
+        self.assertEqual(payload["capacity"], 1000)
+        self.assertEqual(payload["rendered_capacity"], 256)
+        self.assertTrue(payload["capacity_truncated"])
+        self.assertEqual(len(payload["cells"]), 256)
+        self.assertEqual(payload["cells"][0]["state"], "filled")
+        self.assertEqual(payload["cells"][-1]["state"], "free")
 
     def test_build_tree_renderer_payload_is_deterministic(self):
         """Ensure tree payloads keep deterministic ordering and layout."""
