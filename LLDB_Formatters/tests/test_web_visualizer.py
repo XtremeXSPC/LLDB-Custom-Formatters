@@ -318,7 +318,8 @@ class TestWebVisualizer(unittest.TestCase):
         html = generate_graph_visualization_html(_make_graph(), directed=False)
 
         self.assertIsNotNone(html)
-        self.assertIn("let isDirected = false;", html)
+        self.assertIn('"directed": false', html)
+        self.assertIn("initGraphVisualizer", html)
         self.assertIn("<th>Mode</th><td>Undirected</td>", html)
 
     def test_tree_visualization_html_escapes_variable_and_type_names(self):
@@ -366,7 +367,7 @@ class TestWebVisualizer(unittest.TestCase):
     def test_generate_html_rejects_template_paths_outside_template_directory(self):
         """Ensure template rendering rejects attempts to escape the template base directory."""
 
-        html = _generate_html("../tree_visualizer.html", {})
+        html = _generate_html("../escape_attempt.html", {})
 
         self.assertIn("escaped base directory", html)
 
@@ -387,10 +388,10 @@ class TestWebVisualizer(unittest.TestCase):
     def test_generate_html_reports_unreplaced_placeholders(self):
         """Ensure raw template generation reports unreplaced placeholders."""
 
-        html = _generate_html("tree_visualizer.html", {"__NODES_DATA__": "[]"})
+        html = _generate_html("tree_visualizer_svg.html", {"__TREE_PAYLOAD__": "[]"})
 
         self.assertIn("unreplaced placeholders", html)
-        self.assertIn("__EDGES_DATA__", html)
+        self.assertIn("__TYPE_INFO_HTML__", html)
 
     def test_generate_list_visualization_html_can_reuse_pre_extracted_data(self):
         """Ensure list HTML generation can reuse a pre-extracted structure."""

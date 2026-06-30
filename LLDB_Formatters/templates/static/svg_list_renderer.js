@@ -1,4 +1,4 @@
-/* ============== SVG Linked-List Renderer (Pretty LLDB) ============== */
+/* ================= SVG Linked-List Renderer (Pretty LLDB) ================= */
 // Rendering and interaction primitives for the list view. This module owns the
 // canvas only: layout, drawing, highlight state, and export. Higher-level
 // orchestration (selection wiring, search, animated traversal, panel updates)

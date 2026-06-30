@@ -35,6 +35,7 @@ from .model_traversal import traverse_extracted_tree_addresses
 from .schema_renderers import (
     build_graph_renderer_payload_from_schema,
     build_list_renderer_payload_from_schema,
+    build_sequence_renderer_payload_from_schema,
     build_tree_renderer_payload_from_schema,
 )
 from .schema_snapshot import build_schema_payload_from_extraction
@@ -66,8 +67,12 @@ class RenderBundle:
     message: dict
 
 
-def _update_message(view, *, nodes, edges, info_html, **extra):
-    """Assemble one structured live-update payload for the webview templates."""
+def _update_message(view, *, info_html, nodes=None, edges=None, **extra):
+    """Assemble one structured live-update payload for the webview templates.
+
+    ``nodes``/``edges`` are optional so cell-based views (the sequence grid) can
+    carry their own payload (``cells``/``markers``) through ``extra`` instead.
+    """
 
     message = {
         "type": _UPDATE_MESSAGE_TYPE,
@@ -133,6 +138,13 @@ def _schema_payload_for_visualizer(valobj, extraction):
     )
 
 
+# Cache of bundled static assets keyed by absolute path -> (mtime_ns, content).
+# Large assets (e.g. elk.bundled.js, ~1.6 MB) would otherwise be re-read from
+# disk on every command invocation. Keying on the modification time keeps edits
+# picked up automatically without restarting the debug session.
+_STATIC_FILE_CACHE = {}
+
+
 def _load_static_file(file_path):
     """Load one bundled static asset used by the HTML visualizer templates."""
 
@@ -142,17 +154,17 @@ def _load_static_file(file_path):
             os.path.join(script_dir, "templates", "static"),
             file_path,
         )
+        mtime = os.stat(full_path).st_mtime_ns
+        cached = _STATIC_FILE_CACHE.get(full_path)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
         with open(full_path, "r", encoding="utf-8") as f:
-            return f.read()
+            content = f.read()
+        _STATIC_FILE_CACHE[full_path] = (mtime, content)
+        return content
     except Exception as e:
         debug_print(f"Failed to load static file {file_path}: {e}")
         return f"/* FAILED TO LOAD {file_path} */"
-
-
-def _load_visjs_library():
-    """Return the bundled `vis-network.min.js` payload."""
-
-    return _load_static_file("vis-network.min.js")
 
 
 def _load_shared_css():
@@ -184,6 +196,25 @@ def _build_visjs_data_for_list(valobj, extracted_list=None):
         return None
     schema_payload = _schema_payload_for_visualizer(valobj, extracted_list)
     return build_list_renderer_payload_from_schema(schema_payload)
+
+
+def _build_sequence_data(valobj, extracted_list=None):
+    """
+    Extract and convert a contiguous container into grid-cell payload data.
+
+    Reuses the normalized linear extraction and renders it as a sequence (grid)
+    instead of a linked list. Returns ``None`` for empty or unsupported values.
+    """
+    if extracted_list is None:
+        extracted_list = _extract_visualization_structure(
+            valobj, ExtractedLinearStructure
+        )
+    if extracted_list is None:
+        return None
+    if extracted_list.error_message or extracted_list.is_empty:
+        return None
+    schema_payload = _schema_payload_for_visualizer(valobj, extracted_list)
+    return build_sequence_renderer_payload_from_schema(schema_payload)
 
 
 def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
@@ -225,10 +256,16 @@ def _build_type_info_html(section_title, info):
 # Heavy bundled assets are injected only when a template references them, so a
 # lightweight SVG view never pays for the vis.js bundle, and vice versa.
 _BUNDLED_ASSET_LOADERS = {
-    "__VISJS_LIBRARY__": _load_visjs_library,
     "__D3_LIBRARY__": lambda: _load_static_file("d3.min.js"),
+    "__ELK_LIBRARY__": lambda: _load_static_file("elk.bundled.js"),
     "__SVG_LIST_RENDERER__": lambda: _load_static_file("svg_list_renderer.js"),
     "__LIST_CONTROLLER__": lambda: _load_static_file("list_controller.js"),
+    "__SVG_SEQUENCE_RENDERER__": lambda: _load_static_file("svg_sequence_renderer.js"),
+    "__SEQUENCE_CONTROLLER__": lambda: _load_static_file("sequence_controller.js"),
+    "__SVG_TREE_RENDERER__": lambda: _load_static_file("svg_tree_renderer.js"),
+    "__TREE_CONTROLLER__": lambda: _load_static_file("tree_controller.js"),
+    "__SVG_GRAPH_RENDERER__": lambda: _load_static_file("svg_graph_renderer.js"),
+    "__GRAPH_CONTROLLER__": lambda: _load_static_file("graph_controller.js"),
 }
 
 
@@ -336,6 +373,60 @@ def generate_list_visualization_html(valobj, extracted_list=None):
     return bundle.html if bundle is not None else None
 
 
+def _compute_sequence_render(valobj, extracted_list=None):
+    """
+    Build the renderable grid payload once for both HTML and live updates.
+
+    Returns a ``RenderBundle`` with the generated document and the structured
+    refresh message, or ``None`` when the structure is missing, empty, or
+    unsupported.
+    """
+    seq = _build_sequence_data(valobj, extracted_list=extracted_list)
+    if not seq:
+        return None
+
+    # ----- UNIFIED INFO TABLE GENERATION ------ #
+    info = {
+        "Variable Name": valobj.GetName(),
+        "Type Name": valobj.GetTypeName(),
+        "Kind": seq.get("sequence_kind") or "sequence",
+        "Size": seq["size"],
+        "Capacity": seq["capacity"],
+        "Truncated": "Yes" if seq["truncated"] else "No",
+    }
+    info_html = _build_type_info_html("Sequence Information", info)
+
+    render_payload = {
+        "cells": seq["cells"],
+        "markers": seq["markers"],
+        "size": seq["size"],
+        "capacity": seq["capacity"],
+        "sequenceKind": seq.get("sequence_kind"),
+    }
+    template_data = {
+        "__SEQUENCE_PAYLOAD__": _json_for_html_script(render_payload),
+        "__TYPE_INFO_HTML__": info_html,
+    }
+    html_document = _generate_html("sequence_visualizer_svg.html", template_data)
+    message = _update_message(
+        "sequence",
+        info_html=info_html,
+        cells=seq["cells"],
+        markers=seq["markers"],
+        size=seq["size"],
+        capacity=seq["capacity"],
+        sequenceKind=seq.get("sequence_kind"),
+    )
+    return RenderBundle(html_document, message)
+
+
+def generate_sequence_visualization_html(valobj, extracted_list=None):
+    """Generate the full HTML document used to visualize a contiguous container."""
+
+    bundle = _compute_sequence_render(valobj, extracted_list=extracted_list)
+    return bundle.html if bundle is not None else None
+
+
 def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
     """
     Build the renderable tree payload once for both HTML and live updates.
@@ -389,12 +480,15 @@ def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
     }
     info_html = _build_type_info_html("Tree Information", info)
 
+    render_payload = {
+        "nodes": tree_data["nodes_data"],
+        "edges": tree_data["edges_data"],
+    }
     template_data = {
-        "__NODES_DATA__": _json_for_html_script(tree_data["nodes_data"]),
-        "__EDGES_DATA__": _json_for_html_script(tree_data["edges_data"]),
+        "__TREE_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
-    html_document = _generate_html("tree_visualizer.html", template_data)
+    html_document = _generate_html("tree_visualizer_svg.html", template_data)
     message = _update_message(
         "tree",
         nodes=tree_data["nodes_data"],
@@ -455,13 +549,16 @@ def _compute_graph_render(valobj, directed=True, extracted_graph=None):
     }
     info_html = _build_type_info_html("Graph Information", info)
 
+    render_payload = {
+        "nodes": graph_data["nodes_data"],
+        "edges": graph_data["edges_data"],
+        "directed": graph_data["directed"],
+    }
     template_data = {
-        "__NODES_DATA__": _json_for_html_script(graph_data["nodes_data"]),
-        "__EDGES_DATA__": _json_for_html_script(graph_data["edges_data"]),
-        "__GRAPH_DIRECTED__": _json_for_html_script(graph_data["directed"]),
+        "__GRAPH_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,  # Pass the full HTML block
     }
-    html_document = _generate_html("graph_visualizer.html", template_data)
+    html_document = _generate_html("graph_visualizer_svg.html", template_data)
     message = _update_message(
         "graph",
         nodes=graph_data["nodes_data"],
@@ -538,6 +635,7 @@ def _display_html_content(html_content, var_name, result):
 # Human-readable panel titles keyed by the webview session identity.
 _WEBVIEW_TITLES = {
     "list": "Pretty LLDB - List Visualizer",
+    "sequence": "Pretty LLDB - Sequence Visualizer",
     "tree": "Pretty LLDB - Tree Visualizer",
     "graph": "Pretty LLDB - Graph Visualizer",
 }
@@ -627,6 +725,35 @@ def export_list_web_command(debugger, command, result, internal_dict):
             var_name,
             session,
             lambda fresh: _compute_list_render(fresh),
+        )
+
+
+def export_sequence_web_command(debugger, command, result, internal_dict):
+    """Generate and display the interactive grid visualizer for a sequence."""
+
+    _, var_name, valobj = resolve_command_variable(
+        debugger,
+        command,
+        result,
+        "webseq",
+    )
+    if not valobj:
+        return
+    extraction = _extract_visualization_structure(valobj, ExtractedLinearStructure)
+    if extraction is None:
+        result.SetError(unsupported_layout_message("sequence"))
+        return
+    if not _validate_visualizable_structure(result, "sequence", extraction):
+        return
+    bundle = _compute_sequence_render(valobj, extracted_list=extraction)
+    session = _present_render_bundle("sequence", bundle, var_name, result)
+    if session is not None:
+        _register_live_view(
+            debugger,
+            "sequence",
+            var_name,
+            session,
+            lambda fresh: _compute_sequence_render(fresh),
         )
 
 

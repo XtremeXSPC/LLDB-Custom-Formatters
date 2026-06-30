@@ -1,4 +1,4 @@
-/* ============== List Visualizer Controller (Pretty LLDB) ============== */
+/* ================ List Visualizer Controller (Pretty LLDB) ================ */
 // Orchestration layer for the SVG list view: it wires the side-panel controls
 // to the renderer and keeps the inspection panels in sync. The renderer owns
 // the canvas; this controller owns selection, search, animated traversal, and
@@ -31,7 +31,7 @@ function initListVisualizer(initialPayload) {
     details.innerHTML =
       createStatRow('Value', node.value) +
       createStatRow('Index', node.index) +
-      createStatRow('Address', createAddressChip(node.address));
+      createStatRowHtml('Address', createAddressChip(node.address));
     document.getElementById('node-info').style.display = 'block';
   }
 
@@ -174,7 +174,10 @@ function initListVisualizer(initialPayload) {
   bind('btn-stop', 'click', stopTraversal);
   bind('btn-png', 'click', () => view.exportPNG('list.png'));
   bind('btn-json', 'click', () =>
-    exportJSON({ nodes: payload.nodes, edges: payload.edges, anchors: payload.anchors }, 'list-data.json')
+    exportJSON(
+      { nodes: payload.nodes, edges: payload.edges, anchors: payload.anchors },
+      'list-data.json'
+    )
   );
   bind('search-input', 'input', (event) => search(event.target.value));
   bind('speed-range', 'input', (event) => {

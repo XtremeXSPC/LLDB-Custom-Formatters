@@ -51,7 +51,7 @@ __all__ = [
 ]
 
 
-# ------------------------------- HELP COMMAND ------------------------------- #
+# =====+++++ HELP COMMAND +++++++++++++++++++++++++++++++++++++++++++++++===== #
 def formatter_help_command(debugger, command, result, internal_dict):
     """
     Print the formatter command reference shown to LLDB users.
@@ -99,6 +99,10 @@ def formatter_help_command(debugger, command, result, internal_dict):
 {C_CMD}Interactive Web Visualizers:{C_RST}
   weblist [{C_ARG}<variable>{C_RST}]
     - Opens an interactive list visualization in your web browser.
+
+  webseq [{C_ARG}<variable>{C_RST}] (alias: `webs`)
+    - Opens an interactive grid visualization for contiguous containers
+      (array, vector, stack, queue, deque, ring buffer).
 
   webtree [{C_ARG}<variable> [preorder|inorder|postorder]{C_RST}]
     - Opens an interactive tree visualization in your web browser.
@@ -167,7 +171,7 @@ def _register_plugin_commands(debugger):
         )
 
 
-# ------------------------ LLDB MODULE INITIALIZATION ------------------------ #
+# =====+++++ LLDB MODULE INITIALIZATION +++++++++++++++++++++++++++++++++===== #
 def __lldb_init_module(debugger, internal_dict):
     """
     Initialize the Pretty LLDB package inside the active LLDB session.
@@ -190,19 +194,19 @@ def __lldb_init_module(debugger, internal_dict):
     if not runtime.is_supported_python():
         print(f"  - Runtime warning: {runtime.unsupported_python_message()}")
 
-    # --------------- CATEGORY SETUP ---------------- #
+    # =====----- CATEGORY SETUP -----------------------------------------===== #
     category_name = "CustomFormatters"
     category = debugger.GetCategory(category_name)
     if not category.IsValid():
         category = debugger.CreateCategory(category_name)
     category.SetEnabled(True)
 
-    # --------------- PLUGIN LOADING ---------------- #
+    # =====----- PLUGIN LOADING -----------------------------------------===== #
     # Register optional bundled plugins before attaching formatters so their
     # type bindings and custom extractors are available to the loop below.
     _register_bundled_plugins()
 
-    # ------- DYNAMIC FORMATTER REGISTRATION -------- #
+    # =====----- DYNAMIC FORMATTER REGISTRATION -------------------------===== #
     # Iterate over the registry populated by the @register decorators.
     for item in _iter_formatter_registry_in_load_order():
         regex = item["regex"]
@@ -229,7 +233,7 @@ def __lldb_init_module(debugger, internal_dict):
                 f"  - Registered synthetic: {class_path} for '{C_YELLOW}{regex}{C_RESET}'"
             )
 
-    # -------- REGISTER CUSTOM LLDB COMMANDS -------- #
+    # =====----- REGISTER CUSTOM LLDB COMMANDS --------------------------===== #
     command_map = {
         # Help and Config.
         "formatter_help": "LLDB_Formatters.formatter_help_command",
@@ -247,6 +251,7 @@ def __lldb_init_module(debugger, internal_dict):
         "export_graph": "LLDB_Formatters.graph.export_graph_command",
         # Web Visualizers.
         "weblist": "LLDB_Formatters.web_visualizer.export_list_web_command",
+        "webseq": "LLDB_Formatters.web_visualizer.export_sequence_web_command",
         "webtree": "LLDB_Formatters.web_visualizer.export_tree_web_command",
         "webgraph": "LLDB_Formatters.web_visualizer.export_graph_web_command",
     }
@@ -255,18 +260,19 @@ def __lldb_init_module(debugger, internal_dict):
         # Do not replace them with user-controlled strings.
         _register_lldb_command(debugger, command, function_path)
 
-    # -------- REGISTER PLUGIN COMMANDS -------- #
+    # =====----- REGISTER PLUGIN COMMANDS -------------------------------===== #
     _register_plugin_commands(debugger)
 
-    # --------------- COMMAND ALIASES --------------- #
+    # =====----- COMMAND ALIASES ----------------------------------------===== #
     debugger.HandleCommand("command alias fhelp formatter_help")
     debugger.HandleCommand("command alias fexplain formatter_explain")
     debugger.HandleCommand("command alias fplugins formatter_plugins")
     debugger.HandleCommand("command alias fjson formatter_export_json")
+    debugger.HandleCommand("command alias webs webseq")
     debugger.HandleCommand("command alias webt webtree")
     debugger.HandleCommand("command alias webg webgraph")
 
-    # ------- FINALIZATION AND USER FEEDBACK -------- #
+    # =====----- FINALIZATION AND USER FEEDBACK -------------------------===== #
     print(
         f"{C_GREEN}Formatters and commands registered in category '{category_name}'.{C_RESET}"
     )

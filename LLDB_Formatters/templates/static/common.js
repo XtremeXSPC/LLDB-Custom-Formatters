@@ -1,4 +1,4 @@
-/* ================= Common JS - Shared Functions ================= */
+/* =====----- Common JS - Shared Functions -----------------------------===== */
 // common.js — Shared functions and configuration for all Pretty LLDB visualizers.
 
 // ----- Tokyo Night Color Palette ----- //
@@ -46,15 +46,42 @@ const svgIcons = {
   step: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>`,
 };
 
-/* ==================== STRUCTURED UI HELPERS ===================== */
+/* =====----- STRUCTURED UI HELPERS ------------------------------------===== */
 
 /**
  * Returns an HTML string for one stat row: key on the left, value on the right.
  * @param {string} key   - Label for the row.
  * @param {string|number} value - Value to display (may contain inner HTML).
  */
+// Escape text destined for innerHTML. Node values and addresses come from
+// debuggee memory, so any panel string built with template literals must be
+// escaped to prevent DOM-based XSS inside the webview (e.g. a std::string whose
+// value contains markup).
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
+
+// Stat row with a plain-text value (escaped). Use createStatRowHtml when the
+// value is already-built, trusted HTML (e.g. an address chip).
 function createStatRow(key, value) {
-  return `<div class="stat-row"><span class="stat-key">${key}</span><span class="stat-value">${value}</span></div>`;
+  return `<div class="stat-row"><span class="stat-key">${escapeHtml(key)}</span><span class="stat-value">${escapeHtml(value)}</span></div>`;
+}
+
+function createStatRowHtml(key, valueHtml) {
+  return `<div class="stat-row"><span class="stat-key">${escapeHtml(key)}</span><span class="stat-value">${valueHtml}</span></div>`;
 }
 
 /**
@@ -62,7 +89,7 @@ function createStatRow(key, value) {
  * @param {string} address - The address string to display.
  */
 function createAddressChip(address) {
-  return `<span class="address-mono">${address}</span>`;
+  return `<span class="address-mono">${escapeHtml(address)}</span>`;
 }
 
 /**
@@ -72,11 +99,13 @@ function createAddressChip(address) {
  * @param {string} [extra] - Optional extra HTML appended after the label.
  */
 function createNodeChip(arrow, label, extra) {
+  // `extra` is already-built, trusted HTML (an address chip); arrow and label
+  // are escaped because the label carries a debuggee value.
   const extraHtml = extra ? ` ${extra}` : '';
-  return `<div class="connected-node-item"><span class="rel-arrow">${arrow}</span>${label}${extraHtml}</div>`;
+  return `<div class="connected-node-item"><span class="rel-arrow">${escapeHtml(arrow)}</span>${escapeHtml(label)}${extraHtml}</div>`;
 }
 
-/* ======================== ICON INJECTION ======================== */
+/* =====----- ICON INJECTION -------------------------------------------===== */
 
 /**
  * Injects SVG icons into buttons that have a matching `id="btn-<key>"`.
@@ -91,7 +120,7 @@ function applyIcons() {
   }
 }
 
-/* ========================= THEME TOGGLE ========================= */
+/* =====----- THEME TOGGLE ---------------------------------------------===== */
 
 function toggleTheme() {
   const body = document.body;
@@ -130,7 +159,7 @@ function updateThemeButton(isLight) {
   });
 })();
 
-/* ====================== INFO PANEL TOGGLE ======================= */
+/* =====----- INFO PANEL TOGGLE ----------------------------------------===== */
 
 function toggleInfoBox() {
   const infoBox = document.getElementById('info-box');
@@ -149,19 +178,7 @@ function toggleInfoBox() {
   }
 }
 
-/* ======================= EXPORT FUNCTIONS ======================= */
-
-function exportPNG() {
-  if (!network || !network.canvas || !network.canvas.frame) {
-    console.error('Network canvas not available for PNG export');
-    return;
-  }
-  const canvas = network.canvas.frame.canvas;
-  const link = document.createElement('a');
-  link.download = 'visualization.png';
-  link.href = canvas.toDataURL();
-  link.click();
-}
+/* =====----- EXPORT FUNCTIONS -----------------------------------------===== */
 
 function exportJSON(dataToExport, filename = 'data.json') {
   const blob = new Blob([JSON.stringify(dataToExport, null, 2)], {
@@ -175,88 +192,84 @@ function exportJSON(dataToExport, filename = 'data.json') {
   URL.revokeObjectURL(url);
 }
 
-/* ================= VIS.JS INTERACTIONS HELPERS ================== */
-
-function centerView() {
-  if (network) network.fit();
-}
-
-function clearSelection() {
-  if (network) {
-    network.unselectAll();
-    resetColors();
-    hideNodeInfo();
+// Rasterize an SVG-based view to PNG. Shared by the SVG renderers (tree/graph);
+// `rootSelector` is the pan/zoom group whose transform is stripped so the export
+// captures the whole scene at natural size.
+function _exportSvgPng(svgNode, scene, rootSelector, filename) {
+  try {
+    const clone = svgNode.cloneNode(true);
+    clone.setAttribute('width', scene.width);
+    clone.setAttribute('height', scene.height);
+    clone.querySelector(rootSelector)?.removeAttribute('transform');
+    const xml = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = scene.width;
+      canvas.height = scene.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#1a1b26';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0);
+      URL.revokeObjectURL(url);
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+    image.src = url;
+  } catch (error) {
+    console.error('PNG export failed:', error);
   }
 }
 
-function hideNodeInfo() {
-  const nodeInfo = document.getElementById('node-info');
-  if (nodeInfo) nodeInfo.style.display = 'none';
+/* =====----- NODE DRAGGING (SVG views) -------------------------------===== */
+// Make SVG node groups draggable so the user can rearrange a tree/graph by hand
+// (a feature the ELK/deterministic layouts do not provide on their own). The
+// selection holds <g> groups positioned via transform=translate(cx,cy) bound to
+// a datum carrying {cx,cy,width,height}; on drag we update the datum, reposition
+// the group, and invoke `onMove(d)` so the caller re-routes incident edges.
+//
+// d3-drag computes event.x/event.y in the parent group's local coordinate
+// system (the zoom transform is accounted for via the CTM), so positions stay
+// correct at any zoom level. clickDistance keeps plain clicks (selection)
+// working, and stopPropagation on start prevents the canvas pan from competing.
+function makeNodeDraggable(nodeSelection, onMove) {
+  if (typeof d3 === 'undefined' || typeof d3.drag !== 'function') return;
+  const drag = d3
+    .drag()
+    .clickDistance(5)
+    .on('start', (event) => {
+      if (event.sourceEvent) event.sourceEvent.stopPropagation();
+    })
+    .on('drag', function (event, d) {
+      d.cx = event.x;
+      d.cy = event.y;
+      d.x = d.cx - (d.width || 0) / 2;
+      d.y = d.cy - (d.height || 0) / 2;
+      d3.select(this).attr('transform', `translate(${d.cx},${d.cy})`);
+      if (typeof onMove === 'function') onMove(d);
+    });
+  nodeSelection.call(drag).style('cursor', 'grab');
 }
 
-function resetColors() {
-  if (!nodes || !edges) return;
-  const nodeUpdates = nodes.getIds().map((id) => ({
-    id,
-    color: {
-      background: colorPalette.nodeDefault,
-      border: colorPalette.nodeBorder,
-    },
-  }));
-  if (nodeUpdates.length > 0) nodes.update(nodeUpdates);
-
-  const edgeUpdates = edges.getIds().map((id) => ({
-    id,
-    color: { color: colorPalette.edgeDefault },
-  }));
-  if (edgeUpdates.length > 0) edges.update(edgeUpdates);
+// Point where the segment from a node's center toward (tx,ty) exits the node's
+// rectangle, so a straight edge meets the box border instead of its center.
+function rectBorderPoint(node, tx, ty) {
+  const dx = tx - node.cx;
+  const dy = ty - node.cy;
+  if (dx === 0 && dy === 0) return { x: node.cx, y: node.cy };
+  const hw = (node.width || 0) / 2;
+  const hh = (node.height || 0) / 2;
+  const sx = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+  const sy = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy);
+  return { x: node.cx + dx * s, y: node.cy + dy * s };
 }
 
-function clearHighlights() {
-  resetColors();
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) searchInput.value = '';
-}
-
-function searchNodes(query) {
-  if (!nodes) return;
-  resetColors();
-  if (!query.trim()) return;
-
-  const matchingNodes = nodes.get({
-    filter: (node) =>
-      String(node.label).toLowerCase().includes(query.toLowerCase()) ||
-      (node.title && String(node.title).toLowerCase().includes(query.toLowerCase())),
-  });
-
-  if (matchingNodes.length > 0) {
-    nodes.update(
-      matchingNodes.map((node) => ({
-        id: node.id,
-        color: {
-          background: colorPalette.nodeSearchResult,
-          border: colorPalette.nodeSearchBorder,
-        },
-      }))
-    );
-  }
-}
-
-function handleNodeHover(params) {
-  if (!params.node || !nodes) return;
-  const nodeData = nodes.get(params.node);
-  if (!nodeData) return;
-  const title = nodeData.title || `Label: ${nodeData.label}`;
-  const el = document.getElementById('mynetwork');
-  if (el) el.title = `${title}\nClick for details`;
-}
-
-function handleNodeBlur() {
-  const el = document.getElementById('mynetwork');
-  if (el) el.title = '';
-}
-
-/* ===================== LIVE SNAPSHOT UPDATES ==================== */
+/* =====----- LIVE SNAPSHOT UPDATES ------------------------------------===== */
 // A retained CodeLLDB webview streams refreshed snapshots through
 // window.postMessage instead of reloading the document, so view state (camera,
 // layout, theme) survives a refresh. Each visualizer supplies a
@@ -279,13 +292,10 @@ function registerLiveUpdates(view, loadSnapshot) {
     }
     loadSnapshot(message);
     refreshInfoPanel(message.infoHtml);
-    if (typeof network !== 'undefined' && network) {
-      setTimeout(() => network.fit(), 100);
-    }
   });
 }
 
-/* ======================= INITIAL UI STATE ======================= */
+/* =====----- INITIAL UI STATE -----------------------------------------===== */
 
 document.addEventListener('DOMContentLoaded', () => {
   const infoBox = document.getElementById('info-box');

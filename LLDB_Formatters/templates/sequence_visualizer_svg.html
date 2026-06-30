@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pretty LLDB — Sequence Visualizer</title>
+    <style>
+      __SHARED_CSS__ body {
+        padding: 0;
+        margin: 0;
+      }
+      #canvas {
+        position: absolute;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+      .sequence-svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .search-count {
+        font-size: 11px;
+        color: var(--text-comment-dark, #565f89);
+        margin-top: 6px;
+        min-height: 13px;
+      }
+      .speed-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .speed-row input[type='range'] {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <button
+      id="toggle-info-btn"
+      onclick="toggleInfoBox()"
+      title="Show Info Panel"
+      aria-label="Toggle sequence controls"
+    >
+      ⚙
+    </button>
+
+    <div id="info-box" class="hidden" role="complementary" aria-label="Sequence controls">
+      <div class="panel-accent panel-accent--sequence"></div>
+
+      <div class="panel-header">
+        <div class="panel-header-left">
+          <span class="panel-title">Sequence Visualizer</span>
+          <span class="panel-badge panel-badge--sequence">SEQ</span>
+        </div>
+        <button id="theme-toggle-btn" class="icon-btn" onclick="toggleTheme()"></button>
+      </div>
+
+      <div class="stats-display type-info-display">__TYPE_INFO_HTML__</div>
+
+      <!-- Search -->
+      <div class="controls-section search-controls">
+        <div class="section-title">Search</div>
+        <input
+          type="text"
+          class="search-box"
+          id="search-input"
+          placeholder="Search element values…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="search-count" id="search-count"></div>
+      </div>
+
+      <!-- Traversal -->
+      <div class="controls-section">
+        <div class="section-title">Traversal</div>
+        <div class="button-group">
+          <button id="btn-play" class="button">Play Traversal</button>
+        </div>
+        <div class="button-group">
+          <button id="btn-step" class="button">Step</button>
+          <button id="btn-stop" class="button">Stop</button>
+        </div>
+        <div class="speed-row">
+          <span style="font-size: 11px">Speed</span>
+          <input type="range" id="speed-range" min="150" max="1500" step="50" value="500" />
+          <span id="speed-value" style="font-size: 11px">500ms</span>
+        </div>
+      </div>
+
+      <!-- Selected element -->
+      <div class="node-info" id="node-info" style="display: none">
+        <div class="section-title">Selected Element</div>
+        <div id="node-details"></div>
+      </div>
+
+      <!-- Neighbors -->
+      <div class="connected-nodes" id="connected-nodes" style="display: none">
+        <div class="section-title">Adjacent</div>
+        <div id="connected-list"></div>
+      </div>
+
+      <!-- View -->
+      <div class="controls-section">
+        <div class="section-title">View</div>
+        <div class="button-group">
+          <button id="btn-center" class="button">Fit</button>
+          <button id="btn-clear" class="button">Clear</button>
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="legend">
+        <div class="section-title">Legend</div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #7aa2f7"></span><span>stored element</span>
+        </div>
+        <div class="legend-item">
+          <span
+            class="legend-color"
+            style="background: transparent; border: 1px dashed #565f89"
+          ></span
+          ><span>free slot (capacity)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #e0af68"></span
+          ><span>front / rear marker</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #bb9af7"></span><span>selected</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #9ece6a"></span><span>traversal step</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #f7768e"></span><span>search match</span>
+        </div>
+      </div>
+
+      <!-- Export -->
+      <div class="controls-section export-controls">
+        <div class="section-title">Export</div>
+        <div class="button-group">
+          <button id="btn-png" class="button">PNG</button>
+          <button id="btn-json" class="button">JSON</button>
+        </div>
+      </div>
+    </div>
+    <!-- /#info-box -->
+
+    <div id="canvas"></div>
+
+    <script type="text/javascript">
+      __D3_LIBRARY__;
+    </script>
+    <script type="text/javascript">
+      __SHARED_JS__;
+    </script>
+    <script type="text/javascript">
+      __SVG_SEQUENCE_RENDERER__;
+    </script>
+    <script type="text/javascript">
+      __SEQUENCE_CONTROLLER__;
+    </script>
+    <script type="text/javascript">
+      // ----- Data from Python ----- //
+      const initialPayload = __SEQUENCE_PAYLOAD__;
+      initSequenceVisualizer(initialPayload);
+    </script>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-/* ============= style.css — Pretty LLDB Visualizers ============== */
+/* =====----- style.css — Pretty LLDB Visualizers ----------------------===== */
 
 /*
   DESIGN TOKENS
@@ -71,7 +71,7 @@ body.light-theme {
   --shadow-color: rgba(52, 59, 88, 0.1);
 }
 
-/* ============================= BASE ============================= */
+/* =====----- BASE -----------------------------------------------------===== */
 
 html,
 body {
@@ -95,7 +95,7 @@ body {
   z-index: 1;
 }
 
-/* ========================== INFO PANEL ========================== */
+/* =====----- INFO PANEL -----------------------------------------------===== */
 
 #info-box {
   position: absolute;
@@ -141,6 +141,9 @@ body {
 }
 .panel-accent--graph {
   background: linear-gradient(90deg, #e0af68 0%, #f7768e 100%);
+}
+.panel-accent--sequence {
+  background: linear-gradient(90deg, #9ece6a 0%, #e0af68 100%);
 }
 
 /* ---- Panel header ---- */
@@ -189,6 +192,11 @@ body {
   color: #e0af68;
   border-color: rgba(224, 175, 104, 0.35);
 }
+.panel-badge--sequence {
+  background: rgba(158, 206, 106, 0.12);
+  color: #9ece6a;
+  border-color: rgba(158, 206, 106, 0.35);
+}
 
 /* ----- Icon-only button inside header ----- */
 .icon-btn {
@@ -221,7 +229,7 @@ body {
   border-color: #7aa2f7;
 }
 
-/* ======================== TOGGLE BUTTON ========================= */
+/* =====----- TOGGLE BUTTON --------------------------------------------===== */
 
 #toggle-info-btn {
   position: absolute;
@@ -250,7 +258,7 @@ body {
   transform: translateX(calc(-1 * var(--panel-width) - 20px));
 }
 
-/* ======================== SECTION TITLES ======================== */
+/* =====----- SECTION TITLES -------------------------------------------===== */
 
 .section-title {
   font-size: 10px;
@@ -273,7 +281,7 @@ body {
   flex-shrink: 0;
 }
 
-/* ====================== CONTROLS SECTIONS ======================= */
+/* =====----- CONTROLS SECTIONS ----------------------------------------===== */
 
 .controls-section,
 .theme-controls {
@@ -385,7 +393,7 @@ body {
   box-shadow: 0 0 0 3px rgba(122, 162, 247, 0.18);
 }
 
-/* ========================= STAT DISPLAY ========================= */
+/* =====----- STAT DISPLAY ---------------------------------------------===== */
 
 .stats-display,
 .node-info,
@@ -429,7 +437,7 @@ body {
   word-break: break-all;
 }
 
-/* ==================== MONOSPACE ADDRESS CHIP ==================== */
+/* =====----- MONOSPACE ADDRESS CHIP -----------------------------------===== */
 
 .address-mono {
   font-family: var(--font-mono);
@@ -442,7 +450,7 @@ body {
   display: inline-block;
 }
 
-/* ======================= CONNECTED NODES ======================== */
+/* =====----- CONNECTED NODES ------------------------------------------===== */
 
 .rel-group-label {
   font-size: 10px;
@@ -491,7 +499,7 @@ body {
   flex-shrink: 0;
 }
 
-/* ======================= TYPE INFO TABLE ======================== */
+/* =====----- TYPE INFO TABLE ------------------------------------------===== */
 
 .type-info-display h3 {
   font-size: 10px;
@@ -542,7 +550,7 @@ body {
   border-bottom: none;
 }
 
-/* ============================ LEGEND ============================ */
+/* =====----- LEGEND ---------------------------------------------------===== */
 
 .legend-item {
   display: flex;
@@ -563,7 +571,7 @@ body {
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.35);
 }
 
-/* ======================== MISCELLANEOUS ========================= */
+/* =====----- MISCELLANEOUS --------------------------------------------===== */
 
 .hint-text {
   margin-top: 8px;
