@@ -141,6 +141,13 @@ def serialize_linear_structure(extraction, *, type_name=None, variable_name=None
         "head_address_value": extraction.resolved_head_address or None,
         "tail_address": address_string(extraction.resolved_tail_address),
         "tail_address_value": extraction.resolved_tail_address or None,
+        # Sequence-view metadata; ``None`` for genuine pointer chains.
+        "capacity": extraction.capacity,
+        "capacity_field": extraction.capacity_field,
+        "sequence_kind": extraction.sequence_kind,
+        "front_index": extraction.front_index,
+        "rear_index": extraction.rear_index,
+        "is_contiguous": extraction.is_contiguous,
         "error_message": extraction.error_message,
     }
     payload["items"] = [

@@ -331,6 +331,67 @@ def _list_anchor_data(extracted_list):
     return anchors
 
 
+def build_sequence_renderer_payload(extracted_list):
+    """Translate a linear extraction into grid-cell payload data.
+
+    The same normalized linear model that feeds the linked-list view is rendered
+    here as a contiguous, indexed grid suited to arrays/vectors/stacks/queues
+    and ring/deque buffers. Stored elements become ``filled`` cells; when an
+    extractor reports a larger ``capacity`` the remaining slots are emitted as
+    ``free`` cells so the size-vs-capacity gap is visible. Front/rear markers are
+    surfaced only when the extractor provides them (ring/deque semantics).
+    """
+
+    cells = []
+    for index, node in enumerate(extracted_list.nodes):
+        cells.append(
+            {
+                "index": index,
+                "id": str(index),
+                "value": _strip_ansi(node.value),
+                "address": _hex_address(node.address),
+                "state": "filled",
+            }
+        )
+
+    size = len(cells)
+    capacity = extracted_list.capacity
+    # Only pad with free slots when the reported capacity is a sane, larger
+    # number; never invent a smaller capacity than the data we actually have.
+    if isinstance(capacity, int) and capacity > size:
+        for index in range(size, capacity):
+            cells.append(
+                {
+                    "index": index,
+                    "id": str(index),
+                    "value": "",
+                    "address": "",
+                    "state": "free",
+                }
+            )
+        effective_capacity = capacity
+    else:
+        effective_capacity = size
+
+    markers = []
+    front = extracted_list.front_index
+    rear = extracted_list.rear_index
+    if isinstance(front, int) and 0 <= front < len(cells):
+        markers.append({"label": "front", "index": front})
+    if isinstance(rear, int) and 0 <= rear < len(cells):
+        markers.append({"label": "rear", "index": rear})
+
+    return {
+        "cells": cells,
+        "size": extracted_list.size if extracted_list.size is not None else size,
+        "capacity": effective_capacity,
+        "markers": markers,
+        "sequence_kind": extracted_list.sequence_kind,
+        "is_contiguous": extracted_list.is_contiguous,
+        "truncated": extracted_list.truncated,
+    }
+
+
 def build_tree_renderer_payload(
     extracted_tree, traversal_order: Optional[Iterable[int]] = None
 ):

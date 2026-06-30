@@ -29,6 +29,7 @@ from .extraction import (
 from .renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
+    build_sequence_renderer_payload,
     build_tree_renderer_payload,
 )
 from .schema_contract import SchemaValidationError, validate_schema_payload
@@ -172,6 +173,12 @@ def _linear_structure_from_schema(payload):
         truncated=bool(limits.get("truncated", False)),
         error_message=metadata.get("error_message"),
         nodes=nodes,
+        capacity=metadata.get("capacity"),
+        capacity_field=metadata.get("capacity_field"),
+        sequence_kind=metadata.get("sequence_kind"),
+        front_index=metadata.get("front_index"),
+        rear_index=metadata.get("rear_index"),
+        is_contiguous=bool(metadata.get("is_contiguous", False)),
     )
 
 
@@ -400,6 +407,12 @@ def build_list_renderer_payload_from_schema(payload):
     return build_list_renderer_payload(_linear_structure_from_schema(payload))
 
 
+def build_sequence_renderer_payload_from_schema(payload):
+    """Adapt a linear schema payload into the sequence (grid) visualizer payload."""
+
+    return build_sequence_renderer_payload(_linear_structure_from_schema(payload))
+
+
 def build_tree_renderer_payload_from_schema(
     payload,
     traversal_order: Optional[Iterable[int]] = None,
@@ -438,6 +451,7 @@ __all__ = [
     "build_graph_renderer_payload_from_schema",
     "build_list_renderer_payload_from_schema",
     "build_matrix_renderer_payload_from_schema",
+    "build_sequence_renderer_payload_from_schema",
     "build_table_renderer_payload_from_schema",
     "build_tree_renderer_payload_from_schema",
 ]

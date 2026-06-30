@@ -156,6 +156,18 @@ class ExtractedLinearStructure:
     error_message: Optional[str] = None
     nodes: List[LinearNode] = field(default_factory=list)
 
+    # ----- Sequence-view metadata ----- #
+    # Optional facts describing a contiguous container (array/vector/stack/
+    # queue/deque/ring) rendered as a grid by the ``webseq`` view. They are
+    # ignored by the linked-list view and stay ``None``/``False`` for genuine
+    # pointer chains, so the same normalized model serves both views.
+    capacity: Optional[int] = None
+    capacity_field: Optional[str] = None
+    sequence_kind: Optional[str] = None
+    front_index: Optional[int] = None
+    rear_index: Optional[int] = None
+    is_contiguous: bool = False
+
     @property
     def traversal_order(self) -> List[str]:
         """Return the visited node addresses in display-friendly hex form."""
