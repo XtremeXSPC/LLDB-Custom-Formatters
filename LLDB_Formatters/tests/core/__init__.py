@@ -1,0 +1,1 @@
+"""Core formatter unit tests."""
