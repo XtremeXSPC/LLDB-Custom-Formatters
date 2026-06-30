@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional, Tuple
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     dereference_pointer_like,
     get_child_member_by_names,
     get_raw_pointer,

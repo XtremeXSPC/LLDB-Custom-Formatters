@@ -21,7 +21,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .helpers import debug_print
+from ..core.helpers import debug_print
 
 # Module-level registry. LLDB command callbacks run fresh on every invocation,
 # but this module stays imported for the whole debug session, so the registry

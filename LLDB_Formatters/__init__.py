@@ -19,21 +19,15 @@ except ImportError:
 
 # Import all modules that contain registered formatters or commands.
 # This ensures that the decorators are run and the registry is populated.
-from . import (
-    config,
-    diagnostics,
-    graph,
-    json_export,
-    linear,
-    live_refresh,
-    plugin_api,
-    plugin_loader,
-    registry,
-    runtime,
-    tree,
-    web_visualizer,
-)
-from .helpers import Colors, should_use_colors
+from .core import config
+from .commands import diagnostics, json_export
+from .formatters import graph, linear, tree
+from .rendering import live_refresh, web_visualizer
+from .core.helpers import Colors, should_use_colors
+from .core import runtime
+from .plugins import api as plugin_api
+from .plugins import loader as plugin_loader
+from .plugins import registry
 
 __all__ = [
     "config",
@@ -237,23 +231,23 @@ def __lldb_init_module(debugger, internal_dict):
     command_map = {
         # Help and Config.
         "formatter_help": "LLDB_Formatters.formatter_help_command",
-        "formatter_config": "LLDB_Formatters.config.formatter_config_command",
-        "formatter_explain": "LLDB_Formatters.diagnostics.formatter_explain_command",
-        "formatter_plugins": "LLDB_Formatters.plugin_loader.formatter_plugins_command",
-        "formatter_export_json": "LLDB_Formatters.json_export.formatter_export_json_command",
+        "formatter_config": "LLDB_Formatters.core.config.formatter_config_command",
+        "formatter_explain": "LLDB_Formatters.commands.diagnostics.formatter_explain_command",
+        "formatter_plugins": "LLDB_Formatters.plugins.loader.formatter_plugins_command",
+        "formatter_export_json": "LLDB_Formatters.commands.json_export.formatter_export_json_command",
         # Console Tree.
-        "pptree": "LLDB_Formatters.tree.pptree_command",
-        "pptree_preorder": "LLDB_Formatters.tree.pptree_preorder_command",
-        "pptree_inorder": "LLDB_Formatters.tree.pptree_inorder_command",
-        "pptree_postorder": "LLDB_Formatters.tree.pptree_postorder_command",
+        "pptree": "LLDB_Formatters.formatters.tree.pptree_command",
+        "pptree_preorder": "LLDB_Formatters.formatters.tree.pptree_preorder_command",
+        "pptree_inorder": "LLDB_Formatters.formatters.tree.pptree_inorder_command",
+        "pptree_postorder": "LLDB_Formatters.formatters.tree.pptree_postorder_command",
         # File Exporters.
-        "export_tree": "LLDB_Formatters.tree.export_tree_command",
-        "export_graph": "LLDB_Formatters.graph.export_graph_command",
+        "export_tree": "LLDB_Formatters.formatters.tree.export_tree_command",
+        "export_graph": "LLDB_Formatters.formatters.graph.export_graph_command",
         # Web Visualizers.
-        "weblist": "LLDB_Formatters.web_visualizer.export_list_web_command",
-        "webseq": "LLDB_Formatters.web_visualizer.export_sequence_web_command",
-        "webtree": "LLDB_Formatters.web_visualizer.export_tree_web_command",
-        "webgraph": "LLDB_Formatters.web_visualizer.export_graph_web_command",
+        "weblist": "LLDB_Formatters.rendering.web_visualizer.export_list_web_command",
+        "webseq": "LLDB_Formatters.rendering.web_visualizer.export_sequence_web_command",
+        "webtree": "LLDB_Formatters.rendering.web_visualizer.export_tree_web_command",
+        "webgraph": "LLDB_Formatters.rendering.web_visualizer.export_graph_web_command",
     }
     for command, function_path in command_map.items():
         # Safety note: both values come from the static `command_map` above.

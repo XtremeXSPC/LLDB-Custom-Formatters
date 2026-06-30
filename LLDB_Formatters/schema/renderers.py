@@ -15,7 +15,7 @@ from collections.abc import Iterable as IterableABC
 from collections.abc import Mapping
 from typing import Iterable, Optional
 
-from .extraction import (
+from ..core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
@@ -26,13 +26,13 @@ from .extraction import (
     TreeEdge,
     TreeNode,
 )
-from .renderers import (
+from ..rendering.renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
     build_sequence_renderer_payload,
     build_tree_renderer_payload,
 )
-from .schema_contract import SchemaValidationError, validate_schema_payload
+from .contract import SchemaValidationError, validate_schema_payload
 
 
 class SchemaRendererError(SchemaValidationError):

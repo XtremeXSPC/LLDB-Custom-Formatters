@@ -25,7 +25,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .helpers import debug_print
+from ..core.helpers import debug_print
 
 # Pinned views keyed by view identity ("list"/"tree"/"graph"). Re-pinning a
 # view replaces the previous entry, so re-running a command repoints the live
@@ -36,7 +36,7 @@ _PINS = {}
 # so a fresh target after a debugger restart re-installs the hook.
 _INSTALLED_TARGETS = set()
 
-_STOP_HOOK_CLASS = "LLDB_Formatters.live_refresh.PrettyLLDBStopHook"
+_STOP_HOOK_CLASS = "LLDB_Formatters.rendering.live_refresh.PrettyLLDBStopHook"
 
 
 class _Pin:

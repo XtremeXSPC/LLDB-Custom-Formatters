@@ -10,7 +10,7 @@ Version: 0.1.0
 """
 # ============================================================================ #
 
-from LLDB_Formatters.plugin_api import register_plugin
+from LLDB_Formatters.plugins.api import register_plugin
 
 from .adapters import register_adapters
 from .graph_extractors import register_graph_extractors

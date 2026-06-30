@@ -7,15 +7,15 @@ import sys
 import time
 from contextlib import contextmanager
 
-from LLDB_Formatters.config import g_config
-from LLDB_Formatters.extraction import (
+from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.core.extraction import (
     extract_graph_structure,
     extract_linear_structure,
     extract_tree_structure,
 )
-from LLDB_Formatters.graph import GraphProvider
-from LLDB_Formatters.linear import LinearProvider, linear_container_summary_provider
-from LLDB_Formatters.renderers import (
+from LLDB_Formatters.formatters.graph import GraphProvider
+from LLDB_Formatters.formatters.linear import LinearProvider, linear_container_summary_provider
+from LLDB_Formatters.rendering.renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
     build_tree_renderer_payload,
@@ -23,8 +23,8 @@ from LLDB_Formatters.renderers import (
     render_tree_dot,
 )
 from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
-from LLDB_Formatters.tree import TreeProvider, tree_summary_provider
-from LLDB_Formatters.web_visualizer import (
+from LLDB_Formatters.formatters.tree import TreeProvider, tree_summary_provider
+from LLDB_Formatters.rendering.web_visualizer import (
     generate_graph_visualization_html,
     generate_list_visualization_html,
     generate_tree_visualization_html,

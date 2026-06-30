@@ -15,9 +15,9 @@ Version: 0.5.0.dev0
 from dataclasses import dataclass
 from typing import Any
 
-from .schema_contract import SchemaValidationError, validate_schema_payload
-from .schema_export import serialize_extracted_structure
-from .structure_models import (
+from .contract import SchemaValidationError, validate_schema_payload
+from .export import serialize_extracted_structure
+from ..core.structure_models import (
     ExtractionType,
     StructureModel,
     extract_structure_model,

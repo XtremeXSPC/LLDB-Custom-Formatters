@@ -11,19 +11,19 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .abi_layouts import iter_container_values
-from .command_helpers import (
+from ..core.abi_layouts import iter_container_values
+from ..commands.helpers import (
     empty_structure_message,
     find_variable,
     normalize_output_path,
     resolve_command_arguments,
     unsupported_layout_message,
 )
-from .extraction import (
+from ..core.extraction import (
     ExtractedGraphStructure,
     extract_graph_structure,
 )
-from .helpers import (
+from ..core.helpers import (
     SUMMARY_TRUNCATION_MARKER,
     Colors,
     _safe_get_node_from_pointer,
@@ -32,17 +32,17 @@ from .helpers import (
     get_value_summary,
     should_use_colors,
 )
-from .registry import register_summary, register_synthetic
-from .renderers import render_graph_dot
-from .schema_adapters import (
+from ..plugins.registry import register_summary, register_synthetic
+from ..rendering.renderers import render_graph_dot
+from ..schema.adapters import (
     get_resolved_child,
     resolve_graph_container_schema,
     resolve_graph_node_schema,
 )
-from .summary_contract import append_incomplete_marker, unsupported_layout_summary
-from .synthetic_support import parse_synthetic_child_index
-from .structure_models import extract_structure_model
-from .visualization_options import parse_graph_export_arguments
+from ..core.summary_contract import append_incomplete_marker, unsupported_layout_summary
+from ..core.synthetic_support import parse_synthetic_child_index
+from ..core.structure_models import extract_structure_model
+from ..rendering.options import parse_graph_export_arguments
 
 
 def format_graph_container_summary_from_extraction(extraction):

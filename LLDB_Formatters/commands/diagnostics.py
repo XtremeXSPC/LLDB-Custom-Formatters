@@ -11,8 +11,8 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .command_helpers import resolve_command_variable
-from .extraction import (
+from .helpers import resolve_command_variable
+from ..core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -20,12 +20,12 @@ from .extraction import (
     ExtractedTreeStructure,
     detect_structure_kind,
 )
-from .schema_snapshot import (
+from ..schema.snapshot import (
     SchemaSnapshotError,
     build_schema_payload_from_extraction,
     safe_type_name,
 )
-from .structure_models import extract_structure_model, model_kind_for_extraction
+from ..core.structure_models import extract_structure_model, model_kind_for_extraction
 
 
 def _append_resolution_lines(lines, extraction):

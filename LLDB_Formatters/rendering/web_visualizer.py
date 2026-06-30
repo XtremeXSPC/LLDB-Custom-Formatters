@@ -20,27 +20,27 @@ import tempfile
 import webbrowser
 from dataclasses import dataclass
 
-from .command_helpers import (
+from ..commands.helpers import (
     empty_structure_message,
     resolve_command_variable,
     unsupported_layout_message,
 )
-from .extraction import (
+from ..core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
 )
-from .helpers import debug_print, g_config, get_raw_pointer
-from .model_traversal import traverse_extracted_tree_addresses
-from .schema_renderers import (
+from ..core.helpers import debug_print, g_config, get_raw_pointer
+from ..core.model_traversal import traverse_extracted_tree_addresses
+from ..schema.renderers import (
     build_graph_renderer_payload_from_schema,
     build_list_renderer_payload_from_schema,
     build_sequence_renderer_payload_from_schema,
     build_tree_renderer_payload_from_schema,
 )
-from .schema_snapshot import build_schema_payload_from_extraction
-from .structure_models import extract_structure_model
-from .visualization_options import (
+from ..schema.snapshot import build_schema_payload_from_extraction
+from ..core.structure_models import extract_structure_model
+from .options import (
     create_tree_traversal_strategy,
     parse_graph_render_mode,
 )
@@ -48,6 +48,8 @@ from .webview_session import get_webview_session
 from . import live_refresh
 
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
+_PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_TEMPLATE_ROOT = os.path.join(_PACKAGE_ROOT, "templates")
 
 # Message type understood by the bundled webview templates for in-place refresh.
 _UPDATE_MESSAGE_TYPE = "pretty-lldb/update"
@@ -153,9 +155,8 @@ def _load_static_file(file_path):
     """Load one bundled static asset used by the HTML visualizer templates."""
 
     try:
-        script_dir = os.path.dirname(os.path.abspath(__file__))
         full_path = _resolve_path_under_base(
-            os.path.join(script_dir, "templates", "static"),
+            os.path.join(_TEMPLATE_ROOT, "static"),
             file_path,
         )
         mtime = os.stat(full_path).st_mtime_ns
@@ -286,9 +287,8 @@ def _generate_html(template_name, template_data):
     template_values["__SHARED_JS__"] = _load_shared_js()
 
     try:
-        script_dir = os.path.dirname(os.path.abspath(__file__))
         template_path = _resolve_path_under_base(
-            os.path.join(script_dir, "templates"),
+            _TEMPLATE_ROOT,
             template_name,
         )
         with open(template_path, "r", encoding="utf-8") as f:

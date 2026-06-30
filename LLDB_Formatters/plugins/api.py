@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from .extraction import (
+from ..core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -33,14 +33,14 @@ from .extraction import (
     TreeEdge,
     TreeNode,
 )
-from .helpers import debug_print, g_config, get_child_member_by_names, get_value_summary
-from .pointers import dereference_pointer_like, get_raw_pointer
+from ..core.helpers import debug_print, g_config, get_child_member_by_names, get_value_summary
+from ..core.pointers import dereference_pointer_like, get_raw_pointer
 from .registry import (
     register_command_binding,
     register_summary_binding,
     register_synthetic_binding,
 )
-from .schema_adapters import (
+from ..schema.adapters import (
     AdapterDefinition,
     register_graph_container_adapter,
     register_graph_node_adapter,
@@ -49,7 +49,7 @@ from .schema_adapters import (
     register_tree_container_adapter,
     register_tree_node_adapter,
 )
-from .schema_contract import (
+from ..schema.contract import (
     PRODUCER,
     SCHEMA_VERSION,
     SUPPORTED_SCHEMA_VERSIONS,
@@ -58,8 +58,8 @@ from .schema_contract import (
     schema_capabilities,
     validate_schema_payload,
 )
-from .schema_export import schema_payload_to_json
-from .schema_snapshot import (
+from ..schema.export import schema_payload_to_json
+from ..schema.snapshot import (
     SchemaSnapshot,
     SchemaSnapshotError,
     SchemaSnapshotResult,
@@ -70,7 +70,7 @@ from .schema_snapshot import (
     build_schema_snapshot,
     build_schema_snapshot_result,
 )
-from .schema_renderers import (
+from ..schema.renderers import (
     SchemaRendererError,
     build_graph_renderer_payload_from_schema,
     build_list_renderer_payload_from_schema,
@@ -78,7 +78,7 @@ from .schema_renderers import (
     build_table_renderer_payload_from_schema,
     build_tree_renderer_payload_from_schema,
 )
-from .structure_models import (
+from ..core.structure_models import (
     ExtractionType,
     StructureModel,
     SupportedExtraction,
@@ -87,7 +87,7 @@ from .structure_models import (
     matches_expected_model,
     model_kind_for_extraction,
 )
-from .webview_session import (
+from ..rendering.webview_session import (
     WebviewSession,
     codelldb_webview_available,
     get_webview_session,

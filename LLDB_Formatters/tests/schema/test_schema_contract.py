@@ -10,6 +10,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import importlib
 import unittest
 
 from LLDB_Formatters.schema_contract import (
@@ -58,6 +59,24 @@ def _minimal_schema_payload(structure_kind="linear"):
 
 class TestSchemaContract(unittest.TestCase):
     """Verify the shared schema contract helpers."""
+
+    def test_legacy_schema_module_paths_alias_canonical_package(self):
+        """Ensure the package split preserves existing schema import paths."""
+
+        module_pairs = (
+            ("LLDB_Formatters.schema_adapters", "LLDB_Formatters.schema.adapters"),
+            ("LLDB_Formatters.schema_contract", "LLDB_Formatters.schema.contract"),
+            ("LLDB_Formatters.schema_export", "LLDB_Formatters.schema.export"),
+            ("LLDB_Formatters.schema_renderers", "LLDB_Formatters.schema.renderers"),
+            ("LLDB_Formatters.schema_snapshot", "LLDB_Formatters.schema.snapshot"),
+        )
+
+        for legacy_name, canonical_name in module_pairs:
+            with self.subTest(legacy_name=legacy_name):
+                self.assertIs(
+                    importlib.import_module(legacy_name),
+                    importlib.import_module(canonical_name),
+                )
 
     def test_supported_schema_version_is_explicit(self):
         """Ensure clients can reject incompatible schema versions."""

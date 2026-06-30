@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 
 import shlex
 
-from .command_helpers import (
+from ..commands.helpers import (
     empty_structure_message,
     find_variable,
     normalize_output_path,
@@ -23,11 +23,11 @@ from .command_helpers import (
     set_usage_error,
     unsupported_layout_message,
 )
-from .extraction import (
+from ..core.extraction import (
     ExtractedTreeStructure,
     extract_tree_structure,
 )
-from .helpers import (
+from ..core.helpers import (
     SUMMARY_CYCLE_MARKER,
     SUMMARY_TRUNCATION_MARKER,
     Colors,
@@ -38,24 +38,24 @@ from .helpers import (
     get_value_summary,
     should_use_colors,
 )
-from .model_traversal import (
+from ..core.model_traversal import (
     extracted_tree_child_addresses,
     traverse_extracted_tree_addresses,
     traverse_extracted_tree_values,
 )
-from .registry import register_summary, register_synthetic
-from .renderers import render_tree_dot
-from .schema_adapters import (
+from ..plugins.registry import register_summary, register_synthetic
+from ..rendering.renderers import render_tree_dot
+from ..schema.adapters import (
     get_resolved_child,
     get_tree_children,
     resolve_tree_container_schema,
     resolve_tree_node_schema,
 )
-from .strategies import InOrderTreeStrategy, PostOrderTreeStrategy, PreOrderTreeStrategy
-from .structure_models import extract_structure_model
-from .summary_contract import append_incomplete_marker, unsupported_layout_summary
-from .synthetic_support import create_synthetic_child, parse_synthetic_child_index
-from .visualization_options import create_tree_traversal_strategy
+from ..core.strategies import InOrderTreeStrategy, PostOrderTreeStrategy, PreOrderTreeStrategy
+from ..core.structure_models import extract_structure_model
+from ..core.summary_contract import append_incomplete_marker, unsupported_layout_summary
+from ..core.synthetic_support import create_synthetic_child, parse_synthetic_child_index
+from ..rendering.options import create_tree_traversal_strategy
 
 
 def _collect_tree_nodes_by_address(root_ptr, wanted_addresses=None):

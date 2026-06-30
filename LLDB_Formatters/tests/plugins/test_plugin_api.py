@@ -10,6 +10,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import importlib
 import unittest
 
 from LLDB_Formatters.diagnostics import format_extraction_report
@@ -94,6 +95,22 @@ def _strip_ansi(text):
 
 class TestPluginAPI(unittest.TestCase):
     """Verify public plugin extension points without private registry mutation."""
+
+    def test_legacy_plugin_module_paths_alias_canonical_package(self):
+        """Ensure the plugin package split preserves public import paths."""
+
+        module_pairs = (
+            ("LLDB_Formatters.plugin_api", "LLDB_Formatters.plugins.api"),
+            ("LLDB_Formatters.plugin_loader", "LLDB_Formatters.plugins.loader"),
+            ("LLDB_Formatters.registry", "LLDB_Formatters.plugins.registry"),
+        )
+
+        for legacy_name, canonical_name in module_pairs:
+            with self.subTest(legacy_name=legacy_name):
+                self.assertIs(
+                    importlib.import_module(legacy_name),
+                    importlib.import_module(canonical_name),
+                )
 
     def test_register_plugin_records_metadata_and_checks_core_version(self):
         """Ensure plugin metadata is tracked and version floors are enforced."""

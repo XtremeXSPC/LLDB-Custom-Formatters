@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import importlib
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -148,6 +149,22 @@ def _make_plugin_tree_extraction():
 
 class TestCommandUX(unittest.TestCase):
     """Verify debugger command usage, validation, and shared UX behavior."""
+
+    def test_legacy_command_module_paths_alias_canonical_package(self):
+        """Ensure command package split preserves public import paths."""
+
+        module_pairs = (
+            ("LLDB_Formatters.command_helpers", "LLDB_Formatters.commands.helpers"),
+            ("LLDB_Formatters.diagnostics", "LLDB_Formatters.commands.diagnostics"),
+            ("LLDB_Formatters.json_export", "LLDB_Formatters.commands.json_export"),
+        )
+
+        for legacy_name, canonical_name in module_pairs:
+            with self.subTest(legacy_name=legacy_name):
+                self.assertIs(
+                    importlib.import_module(legacy_name),
+                    importlib.import_module(canonical_name),
+                )
 
     def test_formatter_registry_load_order_shows_synthetics_before_summaries(self):
         """Ensure formatter registration loads synthetics before summaries."""

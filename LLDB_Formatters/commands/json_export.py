@@ -11,16 +11,16 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .command_helpers import (
+from .helpers import (
     find_variable,
     normalize_output_path,
     resolve_command_arguments,
     set_usage_error,
     unsupported_layout_message,
 )
-from .helpers import g_config
-from .schema_export import schema_payload_to_json
-from .schema_snapshot import build_schema_snapshot_result
+from ..core.helpers import g_config
+from ..schema.export import schema_payload_to_json
+from ..schema.snapshot import build_schema_snapshot_result
 
 
 def formatter_export_json_command(debugger, command, result, internal_dict):

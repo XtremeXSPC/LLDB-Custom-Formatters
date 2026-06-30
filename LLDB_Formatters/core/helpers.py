@@ -504,7 +504,8 @@ def _safe_get_node_from_pointer(node_ptr, diagnostics=None, context="node"):
         if (
             diagnostics is not None
             and not any(
-                warning.code == "object_address_fallback" for warning in diagnostics.warnings
+                warning.code == "object_address_fallback"
+                for warning in diagnostics.warnings
             )
             and should_warn_fallback
         ):
@@ -534,7 +535,9 @@ def _get_node_children(node_struct):
     children = []
 
     # First, attempt to find an n-ary style 'children' container (e.g., std::vector).
-    children_container = get_child_member_by_names(node_struct, ["children", "m_children"])
+    children_container = get_child_member_by_names(
+        node_struct, ["children", "m_children"]
+    )
     if (
         children_container
         and children_container.IsValid()

@@ -10,7 +10,7 @@ Version: 0.1.0
 """
 # ============================================================================ #
 
-from LLDB_Formatters.plugin_api import register_summary_binding, register_synthetic_binding
+from LLDB_Formatters.plugins.api import register_summary_binding, register_synthetic_binding
 
 LINEAR_CONTAINER_REGEX = (
     r"^(?:(?:ads|AlgoDataStruct)::(?:lists::)?)?"
@@ -60,62 +60,62 @@ def register_type_bindings(plugin):
     return (
         register_summary_binding(
             LINEAR_CONTAINER_REGEX,
-            "LLDB_Formatters.linear.linear_container_summary_provider",
+            "LLDB_Formatters.formatters.linear.linear_container_summary_provider",
             source_plugin=plugin,
         ),
         register_synthetic_binding(
             LINEAR_CONTAINER_REGEX,
-            "LLDB_Formatters.linear.LinearProvider",
+            "LLDB_Formatters.formatters.linear.LinearProvider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             CIRCULAR_LINKED_LIST_REGEX,
-            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            "LLDB_Formatters.plugins.api.structure_summary_provider",
             source_plugin=plugin,
         ),
         register_synthetic_binding(
             CIRCULAR_LINKED_LIST_REGEX,
-            "LLDB_Formatters.linear.LinearProvider",
+            "LLDB_Formatters.formatters.linear.LinearProvider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             LINKED_ADT_REGEX,
-            "LLDB_Formatters.linear.linear_container_summary_provider",
+            "LLDB_Formatters.formatters.linear.linear_container_summary_provider",
             source_plugin=plugin,
         ),
         register_synthetic_binding(
             LINKED_ADT_REGEX,
-            "LLDB_Formatters.linear.LinearProvider",
+            "LLDB_Formatters.formatters.linear.LinearProvider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             TREE_CONTAINER_REGEX,
-            "LLDB_Formatters.tree.tree_summary_provider",
+            "LLDB_Formatters.formatters.tree.tree_summary_provider",
             source_plugin=plugin,
         ),
         register_synthetic_binding(
             TREE_CONTAINER_REGEX,
-            "LLDB_Formatters.tree.TreeProvider",
+            "LLDB_Formatters.formatters.tree.TreeProvider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             GRAPH_CONTAINER_REGEX,
-            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            "LLDB_Formatters.plugins.api.structure_summary_provider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             ARRAY_SEQUENCE_REGEX,
-            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            "LLDB_Formatters.plugins.api.structure_summary_provider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             STORAGE_SEQUENCE_REGEX,
-            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            "LLDB_Formatters.plugins.api.structure_summary_provider",
             source_plugin=plugin,
         ),
         register_summary_binding(
             LEFTIST_HEAP_REGEX,
-            "LLDB_Formatters.plugin_api.structure_summary_provider",
+            "LLDB_Formatters.plugins.api.structure_summary_provider",
             source_plugin=plugin,
         ),
     )

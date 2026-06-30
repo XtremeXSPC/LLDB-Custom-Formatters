@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 import shlex
 from dataclasses import dataclass
 
-from .command_helpers import set_argument_parse_error, usage_message
+from ..commands.helpers import set_argument_parse_error, usage_message
 
 
 @dataclass(frozen=True)

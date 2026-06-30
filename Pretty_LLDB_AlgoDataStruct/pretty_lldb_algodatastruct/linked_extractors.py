@@ -14,7 +14,7 @@ Version: 0.1.0
 
 import re
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     ExtractedLinearStructure,
     ExtractionDiagnostics,
     LinearNode,

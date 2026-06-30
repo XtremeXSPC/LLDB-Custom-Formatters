@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import importlib
 import unittest
 
 from LLDB_Formatters.extraction import (
@@ -35,6 +36,24 @@ from LLDB_Formatters.renderers import (
 
 class TestRenderers(unittest.TestCase):
     """Verify stable payload generation and DOT serialization helpers."""
+
+    def test_legacy_rendering_module_paths_alias_canonical_package(self):
+        """Ensure rendering package split preserves public import paths."""
+
+        module_pairs = (
+            ("LLDB_Formatters.renderers", "LLDB_Formatters.rendering.renderers"),
+            ("LLDB_Formatters.web_visualizer", "LLDB_Formatters.rendering.web_visualizer"),
+            ("LLDB_Formatters.webview_session", "LLDB_Formatters.rendering.webview_session"),
+            ("LLDB_Formatters.live_refresh", "LLDB_Formatters.rendering.live_refresh"),
+            ("LLDB_Formatters.visualization_options", "LLDB_Formatters.rendering.options"),
+        )
+
+        for legacy_name, canonical_name in module_pairs:
+            with self.subTest(legacy_name=legacy_name):
+                self.assertIs(
+                    importlib.import_module(legacy_name),
+                    importlib.import_module(canonical_name),
+                )
 
     def test_build_list_renderer_payload_marks_cycle_edges(self):
         """Ensure cyclic list payloads mark the back edge explicitly."""

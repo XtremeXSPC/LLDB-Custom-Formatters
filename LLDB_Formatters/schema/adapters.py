@@ -16,10 +16,10 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from .abi_layouts import iter_container_values
-from .helpers import get_child_member_by_names, type_has_field
-from .pointers import get_nonsynthetic_value, get_raw_pointer
-from .probes import AdapterProbeResult, ProbeContext
+from ..core.abi_layouts import iter_container_values
+from ..core.helpers import get_child_member_by_names, type_has_field
+from ..core.pointers import get_nonsynthetic_value, get_raw_pointer
+from ..core.probes import AdapterProbeResult, ProbeContext
 
 COMMON_VALUE_FIELDS = (
     "value",

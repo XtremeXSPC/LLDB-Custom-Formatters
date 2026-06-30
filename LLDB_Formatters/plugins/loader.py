@@ -21,8 +21,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Optional, Sequence, Union
 
-from .plugin_api import get_registered_plugins
-from .runtime import is_supported_python, unsupported_python_message
+from .api import get_registered_plugins
+from ..core.runtime import is_supported_python, unsupported_python_message
 
 
 class PluginDiscoverySource(str, Enum):
@@ -60,7 +60,7 @@ class PluginSpec:
 class PluginLoadContext:
     """Carry filesystem context used while loading plugin specifications."""
 
-    repository_root: Path = Path(__file__).resolve().parent.parent
+    repository_root: Path = Path(__file__).resolve().parents[2]
     extra_search_paths: tuple[Path, ...] = ()
 
 

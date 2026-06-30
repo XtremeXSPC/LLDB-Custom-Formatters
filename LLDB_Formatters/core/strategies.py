@@ -30,8 +30,8 @@ from .helpers import (
     get_raw_pointer,
     get_value_summary,
 )
-from .renderers import _escape_dot_label
-from .schema_adapters import (
+from ..rendering.renderers import _escape_dot_label
+from ..schema.adapters import (
     get_resolved_child,
     get_tree_children,
     resolve_linear_node_schema,

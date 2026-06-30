@@ -12,9 +12,9 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .abi_layouts import resolve_vector_storage_layout
-from .extraction import extract_linear_structure
-from .helpers import (
+from ..core.abi_layouts import resolve_vector_storage_layout
+from ..core.extraction import extract_linear_structure
+from ..core.helpers import (
     SUMMARY_CYCLE_MARKER,
     SUMMARY_TRUNCATION_MARKER,
     Colors,
@@ -25,14 +25,14 @@ from .helpers import (
     get_value_summary,
     should_use_colors,
 )
-from .registry import register_summary, register_synthetic
-from .schema_adapters import (
+from ..plugins.registry import register_summary, register_synthetic
+from ..schema.adapters import (
     get_resolved_child,
     resolve_linear_container_schema,
     resolve_linear_node_schema,
 )
-from .summary_contract import append_incomplete_marker, unsupported_layout_summary
-from .synthetic_support import create_synthetic_child, parse_synthetic_child_index
+from ..core.summary_contract import append_incomplete_marker, unsupported_layout_summary
+from ..core.synthetic_support import create_synthetic_child, parse_synthetic_child_index
 
 
 @register_synthetic(r"^(Custom|My)?(Linked)?List<.*>$")

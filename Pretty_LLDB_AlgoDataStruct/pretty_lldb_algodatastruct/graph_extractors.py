@@ -14,7 +14,7 @@ Version: 0.1.0
 
 from dataclasses import dataclass
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     ExtractedGraphStructure,
     ExtractionDiagnostics,
     GraphEdge,

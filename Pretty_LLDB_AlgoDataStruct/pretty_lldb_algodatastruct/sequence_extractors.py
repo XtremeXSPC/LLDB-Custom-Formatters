@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     ExtractedLinearStructure,
     ExtractionDiagnostics,
     LinearNode,

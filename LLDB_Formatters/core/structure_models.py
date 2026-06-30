@@ -114,15 +114,15 @@ def format_summary_from_model(model: StructureModel) -> str:
         return unsupported_layout_summary(model.unsupported_kind)
 
     if isinstance(model.extraction, ExtractedLinearStructure):
-        from .linear import format_linear_summary_from_extraction
+        from ..formatters.linear import format_linear_summary_from_extraction
 
         return format_linear_summary_from_extraction(model.extraction)
     if isinstance(model.extraction, ExtractedTreeStructure):
-        from .tree import format_tree_summary_from_extraction
+        from ..formatters.tree import format_tree_summary_from_extraction
 
         return format_tree_summary_from_extraction(model.extraction)
     if isinstance(model.extraction, ExtractedGraphStructure):
-        from .graph import format_graph_container_summary_from_extraction
+        from ..formatters.graph import format_graph_container_summary_from_extraction
 
         return format_graph_container_summary_from_extraction(model.extraction)
     if isinstance(model.extraction, ExtractedTableStructure):

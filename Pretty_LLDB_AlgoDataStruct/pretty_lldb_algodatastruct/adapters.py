@@ -11,7 +11,7 @@ Version: 0.1.0
 """
 # ============================================================================ #
 
-from LLDB_Formatters.plugin_api import (
+from LLDB_Formatters.plugins.api import (
     AdapterDefinition,
     register_linear_container_adapter,
     register_linear_node_adapter,

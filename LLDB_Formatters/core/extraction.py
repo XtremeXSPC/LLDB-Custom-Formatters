@@ -26,7 +26,7 @@ from .helpers import (
     get_value_summary,
     type_has_field,
 )
-from .schema_adapters import (
+from ..schema.adapters import (
     get_resolved_child,
     get_tree_children,
     resolve_graph_container_schema,

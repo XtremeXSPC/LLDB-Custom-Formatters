@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 import json
 from typing import Optional
 
-from .extraction import (
+from ..core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -22,7 +22,7 @@ from .extraction import (
     ExtractedTreeStructure,
     ExtractionDiagnostics,
 )
-from .schema_contract import (
+from .contract import (
     PRODUCER,
     SCHEMA_VERSION,
     address_string,

@@ -11,7 +11,11 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .strategies import InOrderTreeStrategy, PostOrderTreeStrategy, PreOrderTreeStrategy
+from ..core.strategies import (
+    InOrderTreeStrategy,
+    PostOrderTreeStrategy,
+    PreOrderTreeStrategy,
+)
 
 GRAPH_RENDER_MODES = {
     "directed": True,
@@ -34,7 +38,9 @@ def parse_graph_render_mode(mode_token):
     normalized = mode_token.lower()
     if normalized not in GRAPH_RENDER_MODES:
         valid_modes = ", ".join(GRAPH_RENDER_MODES)
-        raise ValueError(f"Invalid graph mode '{mode_token}'. Valid options are: {valid_modes}.")
+        raise ValueError(
+            f"Invalid graph mode '{mode_token}'. Valid options are: {valid_modes}."
+        )
     return GRAPH_RENDER_MODES[normalized]
 
 
