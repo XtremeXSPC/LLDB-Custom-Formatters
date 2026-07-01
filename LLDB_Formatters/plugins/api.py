@@ -16,7 +16,8 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from ..core.extraction import (
+from ..core.extraction import register_structure_extractor
+from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
@@ -29,7 +30,6 @@ from ..core.extraction import (
     MatrixCell,
     TableBucket,
     TableEntry,
-    register_structure_extractor,
     TreeEdge,
     TreeNode,
 )

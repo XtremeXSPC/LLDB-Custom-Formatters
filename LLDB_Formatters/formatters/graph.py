@@ -19,10 +19,8 @@ from ..commands.helpers import (
     resolve_command_arguments,
     unsupported_layout_message,
 )
-from ..core.extraction import (
-    ExtractedGraphStructure,
-    extract_graph_structure,
-)
+from ..core.extraction import extract_graph_structure
+from ..core.extraction_models import ExtractedGraphStructure
 from ..core.helpers import (
     SUMMARY_TRUNCATION_MARKER,
     Colors,

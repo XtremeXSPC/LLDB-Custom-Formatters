@@ -50,10 +50,10 @@ loaded before summaries so the registration log remains easier to inspect.
 ### Interactive HTML visualizers
 
 The `weblist`, `webtree`, and `webgraph` commands generate self-contained HTML
-documents backed by bundled `vis.js` assets. When the debugger environment
-supports direct HTML display, the visualizers can open inside the IDE; when it
-does not, the package falls back to a temporary-file workflow and launches the
-system browser.
+documents backed by bundled SVG/D3 assets. When CodeLLDB exposes its native
+webview API, the visualizers open as retained IDE panels and refresh in place;
+when it does not, the package falls back to a temporary-file workflow and
+launches the system browser.
 
 ### Graphviz export
 

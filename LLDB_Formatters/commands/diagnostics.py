@@ -12,13 +12,13 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 from .helpers import resolve_command_variable
-from ..core.extraction import (
+from ..core.extraction import detect_structure_kind
+from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
-    detect_structure_kind,
 )
 from ..schema.snapshot import (
     SchemaSnapshotError,

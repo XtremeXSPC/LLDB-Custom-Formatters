@@ -3,7 +3,7 @@
 Interactive HTML visualizers for Pretty LLDB structures.
 
 This module turns extracted list, tree, and graph data into self-contained
-HTML pages backed by the bundled `vis.js` assets. It also provides the LLDB
+HTML pages backed by bundled SVG/D3 assets. It also provides the LLDB
 commands that validate a structure, generate the HTML, and display it either
 through CodeLLDB or a fallback browser workflow.
 
@@ -13,9 +13,7 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import html
-import json
 import os
-import re
 import tempfile
 import webbrowser
 from dataclasses import dataclass
@@ -25,7 +23,7 @@ from ..commands.helpers import (
     resolve_command_variable,
     unsupported_layout_message,
 )
-from ..core.extraction import (
+from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,
@@ -46,10 +44,15 @@ from .options import (
 )
 from .webview_session import get_webview_session
 from . import live_refresh
-
-_TEMPLATE_PLACEHOLDER_RE = re.compile(r"__[A-Z0-9_]+__")
-_PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_TEMPLATE_ROOT = os.path.join(_PACKAGE_ROOT, "templates")
+from .assets import (
+    _STATIC_FILE_CACHE,
+    _TEMPLATE_FILE_CACHE,
+    _json_for_html_script,
+    _load_static_file,
+    _load_template_file,
+    _resolve_path_under_base,
+    materialize_visualizer_html,
+)
 
 # Message type understood by the bundled webview templates for in-place refresh.
 _UPDATE_MESSAGE_TYPE = "pretty-lldb/update"
@@ -97,27 +100,6 @@ def _update_message(view, *, info_html, nodes=None, edges=None, **extra):
 # ----------------------------------------------------------------------- #
 
 
-def _resolve_path_under_base(base_dir, *relative_parts):
-    """Resolve one bundled asset path and assert it stays under `base_dir`."""
-
-    normalized_base = os.path.abspath(base_dir)
-    full_path = os.path.abspath(os.path.join(normalized_base, *relative_parts))
-    if os.path.commonpath([full_path, normalized_base]) != normalized_base:
-        raise ValueError(f"Bundled asset path escaped base directory: {full_path}")
-    return full_path
-
-
-def _json_for_html_script(value):
-    """Serialize JSON so it is safe to embed inside an HTML `<script>` block."""
-
-    return (
-        json.dumps(value, ensure_ascii=True)
-        .replace("<", r"\u003c")
-        .replace(">", r"\u003e")
-        .replace("&", r"\u0026")
-    )
-
-
 def _visualization_node_limit():
     """Return the configured node cap used by interactive visualizers."""
 
@@ -144,64 +126,7 @@ def _schema_payload_for_visualizer(valobj, extraction):
     )
 
 
-# Cache of bundled static assets keyed by absolute path -> (mtime_ns, content).
-# Large assets (e.g. elk.bundled.js, ~1.6 MB) would otherwise be re-read from
-# disk on every command invocation. Keying on the modification time keeps edits
-# picked up automatically without restarting the debug session.
-_STATIC_FILE_CACHE = {}
-_TEMPLATE_FILE_CACHE = {}
-
-
-def _load_text_file_cached(cache, full_path):
-    """Load a bundled text file with mtime-based invalidation."""
-
-    mtime = os.stat(full_path).st_mtime_ns
-    cached = cache.get(full_path)
-    if cached is not None and cached[0] == mtime:
-        return cached[1]
-    with open(full_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    cache[full_path] = (mtime, content)
-    return content
-
-
-def _load_static_file(file_path):
-    """Load one bundled static asset used by the HTML visualizer templates."""
-
-    try:
-        full_path = _resolve_path_under_base(
-            os.path.join(_TEMPLATE_ROOT, "static"),
-            file_path,
-        )
-        return _load_text_file_cached(_STATIC_FILE_CACHE, full_path)
-    except Exception as e:
-        debug_print(f"Failed to load static file {file_path}: {e}")
-        return f"/* FAILED TO LOAD {file_path} */"
-
-
-def _load_template_file(template_name):
-    """Load one bundled HTML visualizer template with mtime invalidation."""
-
-    template_path = _resolve_path_under_base(
-        _TEMPLATE_ROOT,
-        template_name,
-    )
-    return _load_text_file_cached(_TEMPLATE_FILE_CACHE, template_path)
-
-
-def _load_shared_css():
-    """Return the shared stylesheet injected into visualizer pages."""
-
-    return _load_static_file("style.css")
-
-
-def _load_shared_js():
-    """Return the shared JavaScript helpers injected into visualizer pages."""
-
-    return _load_static_file("common.js")
-
-
-def _build_visjs_data_for_list(valobj, extracted_list=None):
+def _build_renderer_data_for_list(valobj, extracted_list=None):
     """
     Extract and convert a list value into the payload expected by the renderer.
 
@@ -239,7 +164,7 @@ def _build_sequence_data(valobj, extracted_list=None):
     return build_sequence_renderer_payload_from_schema(schema_payload)
 
 
-def _build_visjs_data_for_graph(valobj, directed=True, extracted_graph=None):
+def _build_renderer_data_for_graph(valobj, directed=True, extracted_graph=None):
     """
     Extract and convert a graph value into the payload expected by the renderer.
 
@@ -275,22 +200,6 @@ def _build_type_info_html(section_title, info):
 # ----------------------------------------------------------------------- #
 
 
-# Heavy bundled assets are injected only when a template references them, so a
-# lightweight SVG view never pays for the vis.js bundle, and vice versa.
-_BUNDLED_ASSET_LOADERS = {
-    "__D3_LIBRARY__": lambda: _load_static_file("d3.min.js"),
-    "__ELK_LIBRARY__": lambda: _load_static_file("elk.bundled.js"),
-    "__SVG_LIST_RENDERER__": lambda: _load_static_file("svg_list_renderer.js"),
-    "__LIST_CONTROLLER__": lambda: _load_static_file("list_controller.js"),
-    "__SVG_SEQUENCE_RENDERER__": lambda: _load_static_file("svg_sequence_renderer.js"),
-    "__SEQUENCE_CONTROLLER__": lambda: _load_static_file("sequence_controller.js"),
-    "__SVG_TREE_RENDERER__": lambda: _load_static_file("svg_tree_renderer.js"),
-    "__TREE_CONTROLLER__": lambda: _load_static_file("tree_controller.js"),
-    "__SVG_GRAPH_RENDERER__": lambda: _load_static_file("svg_graph_renderer.js"),
-    "__GRAPH_CONTROLLER__": lambda: _load_static_file("graph_controller.js"),
-}
-
-
 def _generate_html(template_name, template_data):
     """
     Materialize one HTML visualizer template with the provided payload data.
@@ -299,29 +208,8 @@ def _generate_html(template_name, template_data):
     injected only when the template actually references their placeholder, so
     the generated output stays self-contained without carrying unused assets.
     """
-    template_values = dict(template_data)
-    template_values["__SHARED_CSS__"] = _load_shared_css()
-    template_values["__SHARED_JS__"] = _load_shared_js()
-
     try:
-        final_html = _load_template_file(template_name)
-
-        for placeholder, loader in _BUNDLED_ASSET_LOADERS.items():
-            if placeholder in final_html:
-                template_values[placeholder] = loader()
-
-        # Replace all placeholders with their corresponding data
-        for placeholder, value in template_values.items():
-            final_html = final_html.replace(placeholder, str(value))
-
-        unreplaced = sorted(set(_TEMPLATE_PLACEHOLDER_RE.findall(final_html)))
-        if unreplaced:
-            placeholder_text = ", ".join(unreplaced)
-            raise ValueError(
-                f"Template '{template_name}' still contains unreplaced placeholders: "
-                f"{placeholder_text}"
-            )
-        return final_html
+        return materialize_visualizer_html(template_name, template_data)
     except Exception as error:
         raise HtmlGenerationError(
             f"Failed to generate visualizer from template '{template_name}': {error}"
@@ -336,7 +224,7 @@ def _compute_list_render(valobj, extracted_list=None):
     refresh message, or ``None`` when the structure is missing, empty, or
     unsupported.
     """
-    list_data = _build_visjs_data_for_list(valobj, extracted_list=extracted_list)
+    list_data = _build_renderer_data_for_list(valobj, extracted_list=extracted_list)
     if not list_data:
         return None
 
@@ -545,7 +433,7 @@ def _compute_graph_render(valobj, directed=True, extracted_graph=None):
     if extracted_graph.is_empty or extracted_graph.error_message:
         return None
 
-    graph_data = _build_visjs_data_for_graph(
+    graph_data = _build_renderer_data_for_graph(
         valobj,
         directed=directed,
         extracted_graph=extracted_graph,

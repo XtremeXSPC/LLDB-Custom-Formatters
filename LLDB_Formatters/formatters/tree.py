@@ -23,10 +23,8 @@ from ..commands.helpers import (
     set_usage_error,
     unsupported_layout_message,
 )
-from ..core.extraction import (
-    ExtractedTreeStructure,
-    extract_tree_structure,
-)
+from ..core.extraction import extract_tree_structure
+from ..core.extraction_models import ExtractedTreeStructure
 from ..core.helpers import (
     SUMMARY_CYCLE_MARKER,
     SUMMARY_TRUNCATION_MARKER,

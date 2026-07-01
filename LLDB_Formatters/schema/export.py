@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 import json
 from typing import Optional
 
-from ..core.extraction import (
+from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,

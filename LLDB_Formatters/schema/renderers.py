@@ -3,8 +3,8 @@
 Renderer payload adapters for Pretty LLDB schema payloads.
 
 This module keeps the versioned JSON schema as the boundary between extraction
-and presentation. Existing templates still receive their legacy vis.js payloads,
-but those payloads are now rebuilt from the exported schema contract.
+and presentation. Existing templates receive renderer-specific SVG/D3 payloads
+rebuilt from the exported schema contract.
 
 Author: XtremeXSPC
 Version: 0.5.0.dev0
@@ -15,7 +15,7 @@ from collections.abc import Iterable as IterableABC
 from collections.abc import Mapping
 from typing import Iterable, Optional
 
-from ..core.extraction import (
+from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedTreeStructure,

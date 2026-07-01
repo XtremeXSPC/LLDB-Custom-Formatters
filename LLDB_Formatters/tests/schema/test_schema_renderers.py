@@ -3,7 +3,7 @@
 Unit tests for adapting schema payloads into web renderer data.
 
 These tests ensure the versioned JSON schema can act as the presentation
-boundary while preserving the existing vis.js payload contract.
+boundary while preserving the SVG/D3 renderer payload contract.
 
 Author: XtremeXSPC
 Version: 0.5.0.dev0

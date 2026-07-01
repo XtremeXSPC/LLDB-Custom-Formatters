@@ -14,13 +14,13 @@ Version: 0.5.0.dev0
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from .extraction import (
+from .extraction import extract_supported_structure
+from .extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
     ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
-    extract_supported_structure,
 )
 from .summary_contract import append_incomplete_marker, unsupported_layout_summary
 
