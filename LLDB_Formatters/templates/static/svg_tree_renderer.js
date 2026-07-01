@@ -1,11 +1,12 @@
 /* ==================== SVG Tree Renderer (Pretty LLDB) ===================== */
 // Rendering and interaction primitives for the tree view. Trees carry an exact
 // semantic geometry (left child on the left, right child on the right, with the
-// correct gaps for missing children), so layout is deterministic and comes
-// straight from the Python layout embedded in the payload (node.x / node.y).
-// This keeps BST/AVL/RB structure honest, where a generic graph layout engine
-// would not preserve left/right placement. The module owns the canvas only;
-// panel orchestration lives in tree_controller.js.
+// correct gaps for missing children). Positions are computed here from the node
+// relations using the same rule as the Python layout (in-order rank for binary
+// trees, child-average for n-ary trees), so the full tree reproduces the honest
+// server-side coordinates while a collapsed subtree can be re-tidied client-side
+// without a generic layout engine. The module owns the canvas only; panel
+// orchestration lives in tree_controller.js.
 
 const TREE_GEOMETRY = {
   nodeHeight: 44,
@@ -15,6 +16,10 @@ const TREE_GEOMETRY = {
   marginX: 60,
   marginY: 60,
   duration: 400,
+  // Mirrors _TREE_WEB_X_SPACING / _TREE_WEB_Y_SPACING in rendering/renderers.py
+  // so a fully expanded tree lands on the same coordinates as the payload.
+  xSpacing: 90,
+  ySpacing: 125,
 };
 
 function _treeColors() {
@@ -38,29 +43,127 @@ function _nodeWidth(label) {
   return Math.max(G.minNodeWidth, String(label).length * G.charWidth + G.padX);
 }
 
-function buildTreeScene(payload) {
-  const G = TREE_GEOMETRY;
-  const rawNodes = payload.nodes || [];
+// Build the relational model used both for layout and for collapse/expand:
+// ordered children (with slot), parent links, BFS depth, descendant counts, and
+// whether the tree is binary (slots carry left/right).
+function buildTreeModel(payload) {
+  const childrenById = new Map();
+  const parentById = new Map();
+  for (const raw of payload.edges || []) {
+    if (!childrenById.has(raw.from)) childrenById.set(raw.from, []);
+    childrenById.get(raw.from).push({ id: raw.to, slot: raw.slot || 'child' });
+    parentById.set(raw.to, raw.from);
+  }
+  const ids = (payload.nodes || []).map((n) => n.id);
+  let root = ids.find((id) => !parentById.has(id));
+  if (root == null) root = ids.length ? ids[0] : null;
 
-  // Fall back to a simple breadth ordering if the payload lacks coordinates.
-  const hasCoords = rawNodes.every((n) => typeof n.x === 'number' && typeof n.y === 'number');
+  const isBinary = (payload.edges || []).some((e) => e.slot === 'left' || e.slot === 'right');
+
+  const depthById = new Map();
+  if (root != null) {
+    const queue = [[root, 0]];
+    while (queue.length) {
+      const [id, d] = queue.shift();
+      if (depthById.has(id)) continue;
+      depthById.set(id, d);
+      for (const child of childrenById.get(id) || []) queue.push([child.id, d + 1]);
+    }
+  }
+
+  const descById = new Map();
+  const countDescendants = (id) => {
+    let total = 0;
+    for (const child of childrenById.get(id) || []) total += 1 + countDescendants(child.id);
+    descById.set(id, total);
+    return total;
+  };
+  if (root != null) countDescendants(root);
+
+  return { childrenById, parentById, depthById, descById, root, isBinary };
+}
+
+// Ids reachable without passing through a collapsed node (collapsed nodes are
+// themselves visible; their descendants are not).
+function _visibleTreeIds(model, collapsed) {
+  const visible = new Set();
+  const walk = (id, hidden) => {
+    if (!hidden) visible.add(id);
+    const childHidden = hidden || collapsed.has(id);
+    for (const child of model.childrenById.get(id) || []) walk(child.id, childHidden);
+  };
+  if (model.root != null) walk(model.root, false);
+  return visible;
+}
+
+// Assign an x-index to every visible node, reproducing the server layout: binary
+// trees use the in-order rank, n-ary trees place leaves sequentially and center
+// parents over their children. A collapsed node is treated as a leaf.
+function _assignTreeX(model, collapsed) {
+  const xIndex = new Map();
+  let counter = 0;
+  const expanded = (id) => !collapsed.has(id);
+
+  if (model.isBinary) {
+    const inorder = (id) => {
+      const kids = model.childrenById.get(id) || [];
+      const left = kids.find((k) => k.slot === 'left');
+      const right = kids.find((k) => k.slot === 'right');
+      if (expanded(id) && left) inorder(left.id);
+      xIndex.set(id, counter++);
+      if (expanded(id) && right) inorder(right.id);
+    };
+    if (model.root != null) inorder(model.root);
+  } else {
+    const dfs = (id) => {
+      const kids = model.childrenById.get(id) || [];
+      if (!expanded(id) || kids.length === 0) {
+        const value = counter++;
+        xIndex.set(id, value);
+        return value;
+      }
+      let sum = 0;
+      for (const child of kids) sum += dfs(child.id);
+      const mean = sum / kids.length;
+      xIndex.set(id, mean);
+      return mean;
+    };
+    if (model.root != null) dfs(model.root);
+  }
+  return xIndex;
+}
+
+// Compose model + collapse state into a drawable scene (visible nodes/edges with
+// resolved geometry).
+function buildTreeScene(payload, model, collapsed) {
+  const G = TREE_GEOMETRY;
+  const visible = _visibleTreeIds(model, collapsed);
+  const xIndex = _assignTreeX(model, collapsed);
 
   const byId = new Map();
-  const nodes = rawNodes.map((raw, i) => {
-    const width = _nodeWidth(raw.label ?? raw.value ?? '');
+  const nodes = [];
+  for (const raw of payload.nodes || []) {
+    if (!visible.has(raw.id)) continue;
+    const label = String(raw.label ?? raw.value ?? '');
+    const depth = model.depthById.get(raw.id) ?? 0;
     const node = {
       id: raw.id,
-      label: String(raw.label ?? raw.value ?? ''),
+      label,
       value: String(raw.value ?? raw.label ?? ''),
       address: String(raw.address ?? raw.id),
-      width,
+      order: raw.order ?? null,
+      width: _nodeWidth(label),
       height: G.nodeHeight,
-      cx: hasCoords ? G.marginX + raw.x : G.marginX + i * (G.minNodeWidth + 24),
-      cy: hasCoords ? G.marginY + raw.y : G.marginY,
+      depth,
+      hasChildren: (model.childrenById.get(raw.id) || []).length > 0,
+      collapsed: collapsed.has(raw.id),
+      hiddenCount: collapsed.has(raw.id) ? model.descById.get(raw.id) || 0 : 0,
+      cx: G.marginX + (xIndex.get(raw.id) || 0) * G.xSpacing,
+      cy: G.marginY + depth * G.ySpacing,
     };
     byId.set(node.id, node);
-    return node;
-  });
+    nodes.push(node);
+  }
 
   const edges = [];
   for (const raw of payload.edges || []) {
@@ -112,9 +215,17 @@ function createTreeView(container, options = {}) {
   const G = TREE_GEOMETRY;
   const C = _treeColors();
   const onNodeClick = options.onNodeClick || (() => {});
+  const onCollapseChange = options.onCollapseChange || (() => {});
 
+  let payload = { nodes: [], edges: [] };
+  let model = buildTreeModel(payload);
+  const collapsed = new Set();
+  // Positions of nodes the user has dragged, keyed by id. They survive live
+  // refreshes (a debugger step re-tidies only the untouched nodes) until the
+  // view is reopened or the layout is explicitly reset.
+  const pinned = new Map();
   let scene = { nodes: [], edges: [], byId: new Map(), width: 0, height: 0 };
-  let highlight = { selected: null, search: new Set() };
+  let highlight = { selected: null, search: new Set(), neighbors: new Set() };
 
   const svg = d3
     .select(container)
@@ -124,18 +235,29 @@ function createTreeView(container, options = {}) {
     .attr('height', '100%');
 
   const defs = svg.append('defs');
-  defs
-    .append('marker')
-    .attr('id', 'tree-arrow')
-    .attr('viewBox', '0 0 10 10')
-    .attr('refX', 9)
-    .attr('refY', 5)
-    .attr('markerWidth', 6)
-    .attr('markerHeight', 6)
-    .attr('orient', 'auto-start-reverse')
-    .append('path')
-    .attr('d', 'M0,0 L10,5 L0,10 z')
-    .attr('fill', C.edgeDefault);
+  // Default and selected-color arrowheads sized in user space, so the head keeps
+  // a constant size when the edge thickens on selection and matches the edge
+  // color instead of staying grey.
+  function _defArrow(id, color) {
+    defs
+      .append('marker')
+      .attr('id', id)
+      .attr('viewBox', '0 0 10 10')
+      .attr('refX', 8.5)
+      .attr('refY', 5)
+      .attr('markerUnits', 'userSpaceOnUse')
+      .attr('markerWidth', 9)
+      .attr('markerHeight', 9)
+      .attr('orient', 'auto-start-reverse')
+      .append('path')
+      .attr('d', 'M0,0 L10,5 L0,10 z')
+      .attr('fill', color);
+  }
+  _defArrow('tree-arrow', C.edgeDefault);
+  _defArrow('tree-arrow-sel', C.nodeSelectedBorder || C.purple);
+
+  if (typeof installNodeGlossDef === 'function') installNodeGlossDef(defs);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs);
 
   const root = svg.append('g').attr('class', 'tree-root');
   const edgeLayer = root.append('g').attr('class', 'edge-layer');
@@ -150,19 +272,79 @@ function createTreeView(container, options = {}) {
   function _nodeFill(d) {
     if (d.id === highlight.selected) return C.nodeSelected;
     if (highlight.search.has(d.id)) return C.nodeSearchResult;
+    if (highlight.neighbors.has(d.id)) return C.nodeHighlighted;
     return C.nodeDefault;
   }
 
   function _nodeStroke(d) {
     if (d.id === highlight.selected) return C.nodeSelectedBorder || C.purple;
+    if (highlight.neighbors.has(d.id)) return C.nodeHighlightedBorder || C.orange;
     return C.nodeBorder;
   }
 
-  function _edgeColor(d) {
-    if (highlight.selected && (d.from === highlight.selected || d.to === highlight.selected)) {
-      return C.nodeSelectedBorder || C.purple;
+  // Ids of the nodes directly linked to `id` (parent and children), so selecting
+  // a node lifts its immediate relations out of the background.
+  function _neighborIds(id) {
+    const set = new Set();
+    if (id == null) return set;
+    for (const e of scene.edges) {
+      if (e.from === id) set.add(e.to);
+      else if (e.to === id) set.add(e.from);
     }
-    return C.edgeDefault;
+    return set;
+  }
+
+  function _edgeSelected(d) {
+    return !!highlight.selected && (d.from === highlight.selected || d.to === highlight.selected);
+  }
+
+  function _edgeColor(d) {
+    return _edgeSelected(d) ? C.nodeSelectedBorder || C.purple : C.edgeDefault;
+  }
+
+  function _edgeWidth(d) {
+    return _edgeSelected(d) ? 3 : 2;
+  }
+
+  function _edgeMarker(d) {
+    return _edgeSelected(d) ? 'url(#tree-arrow-sel)' : 'url(#tree-arrow)';
+  }
+
+  // Override the layout positions of dragged nodes with their pinned coordinates
+  // and re-route the edges touching them, so a manual arrangement is preserved
+  // across refreshes while everything else follows the deterministic layout.
+  function _applyPins() {
+    if (!pinned.size) return;
+    for (const n of scene.nodes) {
+      const p = pinned.get(n.id);
+      if (p) {
+        n.cx = p.cx;
+        n.cy = p.cy;
+      }
+    }
+    for (const e of scene.edges) {
+      const a = scene.byId.get(e.from);
+      const b = scene.byId.get(e.to);
+      if (a && b) e.path = _treeEdgePath(a, b);
+    }
+  }
+
+  function _rebuildScene() {
+    const keepSelected = highlight.selected;
+    scene = buildTreeScene(payload, model, collapsed);
+    if (keepSelected != null && !scene.byId.has(keepSelected)) {
+      highlight.selected = null;
+    }
+    highlight.neighbors = _neighborIds(highlight.selected);
+    _applyPins();
+  }
+
+  function _toggleCollapse(id) {
+    if (collapsed.has(id)) collapsed.delete(id);
+    else collapsed.add(id);
+    _rebuildScene();
+    draw(true);
+    onCollapseChange();
   }
 
   function draw(animate) {
@@ -175,15 +357,16 @@ function createTreeView(container, options = {}) {
       .append('path')
       .attr('class', 'edge')
       .attr('fill', 'none')
+      .attr('stroke-linecap', 'round')
       .attr('d', (d) => d.path)
       .style('opacity', 0);
     edgeEnter
       .merge(edges)
-      .attr('stroke-width', 2)
-      .attr('marker-end', 'url(#tree-arrow)')
+      .attr('marker-end', (d) => _edgeMarker(d))
       .transition()
       .duration(dur)
       .style('opacity', 0.9)
+      .attr('stroke-width', (d) => _edgeWidth(d))
       .attr('stroke', (d) => _edgeColor(d))
       .attr('d', (d) => d.path);
 
@@ -195,21 +378,81 @@ function createTreeView(container, options = {}) {
       .attr('class', 'node')
       .style('cursor', 'pointer')
       .style('opacity', 0)
+      .attr('transform', (d) => `translate(${d.cx},${d.cy})`)
       .on('click', (event, d) => onNodeClick(d));
     nodeEnter
       .append('rect')
       .attr('class', 'node-box')
-      .attr('rx', 8)
+      .attr('rx', 9)
       .attr('stroke-width', 2)
-      .attr('filter', 'drop-shadow(2px 3px 5px rgba(0,0,0,0.3))');
+      .attr('filter', 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))');
+    nodeEnter
+      .append('rect')
+      .attr('class', 'node-gloss')
+      .attr('rx', 9)
+      .attr('fill', 'url(#node-gloss)')
+      .attr('pointer-events', 'none');
     nodeEnter
       .append('text')
       .attr('class', 'node-value')
       .attr('text-anchor', 'middle')
       .attr('dy', '0.34em')
       .attr('font-size', 14)
+      .attr('font-weight', 600)
       .attr('fill', C.textDefault);
     nodeEnter.append('title');
+
+    // Visit-order badge pinned to the top-left corner of the node. It is a light
+    // visual cue for the traversal sequence, kept out of the node label so the
+    // box shows only the value. Base colors are presentation attributes so the
+    // PNG export renders it; CSS overrides them in the themed live view.
+    const badge = nodeEnter
+      .append('g')
+      .attr('class', 'order-badge')
+      .attr('pointer-events', 'none');
+    badge
+      .append('circle')
+      .attr('class', 'order-badge-bg')
+      .attr('r', 11)
+      .attr('fill', '#1a1b26')
+      .attr('stroke', '#7aa2f7')
+      .attr('stroke-width', 1.5);
+    badge
+      .append('text')
+      .attr('class', 'order-badge-label')
+      .attr('text-anchor', 'middle')
+      .attr('dy', '0.32em')
+      .attr('font-size', 10)
+      .attr('font-weight', 700)
+      .attr('fill', '#c0caf5');
+
+    // Collapse/expand handle anchored to the bottom edge of the node.
+    const toggle = nodeEnter
+      .append('g')
+      .attr('class', 'collapse-toggle')
+      .style('cursor', 'pointer')
+      .on('mousedown', (event) => event.stopPropagation())
+      .on('click', (event, d) => {
+        event.stopPropagation();
+        _toggleCollapse(d.id);
+      });
+    // Base colors as presentation attributes so a standalone PNG export (which
+    // carries no stylesheet) still renders the handle; CSS overrides them in the
+    // live view for theming and hover/collapsed states.
+    toggle
+      .append('circle')
+      .attr('class', 'collapse-toggle-bg')
+      .attr('r', 9)
+      .attr('fill', '#414868')
+      .attr('stroke', '#565f89');
+    toggle
+      .append('text')
+      .attr('class', 'collapse-toggle-label')
+      .attr('text-anchor', 'middle')
+      .attr('dy', '0.32em')
+      .attr('font-size', 10)
+      .attr('font-weight', 700)
+      .attr('fill', '#c0caf5');
 
     const nodeAll = nodeEnter.merge(nodes);
     nodeAll
@@ -217,16 +460,37 @@ function createTreeView(container, options = {}) {
       .duration(dur)
       .style('opacity', 1)
       .attr('transform', (d) => `translate(${d.cx},${d.cy})`);
-    nodeAll
-      .select('rect.node-box')
-      .attr('width', (d) => d.width)
-      .attr('height', (d) => d.height)
-      .attr('x', (d) => -d.width / 2)
-      .attr('y', (d) => -d.height / 2);
+    for (const cls of ['rect.node-box', 'rect.node-gloss']) {
+      nodeAll
+        .select(cls)
+        .attr('width', (d) => d.width)
+        .attr('height', (d) => d.height)
+        .attr('x', (d) => -d.width / 2)
+        .attr('y', (d) => -d.height / 2);
+    }
     nodeAll.select('text.node-value').text((d) => d.label);
     nodeAll.select('title').text((d) => `value: ${d.value}\naddress: ${d.address}`);
+
+    nodeAll
+      .select('g.order-badge')
+      .attr('transform', (d) => `translate(${-d.width / 2},${-d.height / 2})`)
+      .style('display', (d) => (d.order != null ? null : 'none'));
+    nodeAll.select('text.order-badge-label').text((d) => (d.order != null ? d.order : ''));
+
+    nodeAll
+      .select('g.collapse-toggle')
+      .attr('transform', (d) => `translate(0,${d.height / 2})`)
+      .style('display', (d) => (d.hasChildren ? null : 'none'))
+      .classed('is-collapsed', (d) => d.collapsed);
+    nodeAll
+      .select('text.collapse-toggle-label')
+      .text((d) => (d.collapsed ? `+${d.hiddenCount}` : '–'));
+
     if (typeof makeNodeDraggable === 'function') {
-      makeNodeDraggable(nodeAll, (d) => _rerouteIncidentEdges(d.id));
+      makeNodeDraggable(nodeAll, (d) => {
+        pinned.set(d.id, { cx: d.cx, cy: d.cy });
+        _rerouteIncidentEdges(d.id);
+      });
     }
     applyColors();
   }
@@ -254,10 +518,12 @@ function createTreeView(container, options = {}) {
       .duration(160)
       .attr('fill', (d) => _nodeFill(d))
       .attr('stroke', (d) => _nodeStroke(d));
-    edgeLayer
-      .selectAll('path.edge')
+    const allEdges = edgeLayer.selectAll('path.edge');
+    allEdges.attr('marker-end', (d) => _edgeMarker(d));
+    allEdges
       .transition('recolor')
       .duration(160)
+      .attr('stroke-width', (d) => _edgeWidth(d))
       .attr('stroke', (d) => _edgeColor(d));
   }
 
@@ -283,19 +549,74 @@ function createTreeView(container, options = {}) {
   }
 
   return {
-    render(payload) {
-      scene = buildTreeScene(payload);
-      highlight = { selected: null, search: new Set() };
+    render(nextPayload) {
+      payload = nextPayload || { nodes: [], edges: [] };
+      model = buildTreeModel(payload);
+      collapsed.clear();
+      pinned.clear();
+      highlight = { selected: null, search: new Set(), neighbors: new Set() };
+      _rebuildScene();
       draw(false);
       fit();
     },
-    update(payload) {
+    update(nextPayload) {
       const keep = highlight.selected;
-      scene = buildTreeScene(payload);
-      highlight.selected = scene.byId.has(keep) ? keep : null;
+      payload = nextPayload || { nodes: [], edges: [] };
+      model = buildTreeModel(payload);
+      // Drop collapse and pin state for nodes that no longer exist after the
+      // refresh, so stale ids do not linger across steps.
+      for (const id of [...collapsed]) {
+        if (!model.depthById.has(id)) collapsed.delete(id);
+      }
+      for (const id of [...pinned.keys()]) {
+        if (!model.depthById.has(id)) pinned.delete(id);
+      }
+      highlight.selected = model.depthById.has(keep) ? keep : null;
+      _rebuildScene();
       draw(true);
     },
     fit,
+    zoomBy(factor) {
+      svg.transition().duration(180).call(zoom.scaleBy, factor);
+    },
+    collapseAll() {
+      for (const [id, kids] of model.childrenById) {
+        if (kids.length) collapsed.add(id);
+      }
+      _rebuildScene();
+      draw(true);
+      onCollapseChange();
+    },
+    expandAll() {
+      collapsed.clear();
+      _rebuildScene();
+      draw(true);
+      onCollapseChange();
+    },
+    resetLayout() {
+      pinned.clear();
+      _rebuildScene();
+      draw(true);
+    },
+    metrics() {
+      const total = model.depthById.size;
+      let maxDepth = 0;
+      let leaves = 0;
+      for (const id of model.depthById.keys()) {
+        maxDepth = Math.max(maxDepth, model.depthById.get(id));
+        if (!(model.childrenById.get(id) || []).length) leaves += 1;
+      }
+      const edges = total ? total - 1 : 0;
+      const internal = total - leaves;
+      return {
+        nodes: total,
+        edges,
+        leaves,
+        depth: total ? maxDepth + 1 : 0,
+        collapsed: collapsed.size,
+        avgBranching: internal ? edges / internal : 0,
+      };
+    },
     orderedNodes() {
       return scene.nodes.map((n) => ({ ...n }));
     },
@@ -308,10 +629,12 @@ function createTreeView(container, options = {}) {
     },
     select(id) {
       highlight.selected = id;
+      highlight.neighbors = _neighborIds(id);
       applyColors();
     },
     clearSelection() {
       highlight.selected = null;
+      highlight.neighbors = new Set();
       applyColors();
     },
     setSearch(ids) {

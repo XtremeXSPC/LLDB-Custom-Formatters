@@ -69,9 +69,9 @@ async function buildGraphScene(payload, directed) {
     layoutOptions: {
       'elk.algorithm': 'org.eclipse.elk.layered',
       'elk.direction': 'DOWN',
-      'elk.spacing.nodeNode': '45',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '30',
+      'elk.spacing.nodeNode': '55',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '100',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '34',
       'elk.edgeRouting': 'POLYLINE',
     },
     children,
@@ -197,28 +197,28 @@ function _graphEdgePath(a, b, selfLoop, centroid) {
     return `M${a.cx - 14},${edgeY} C${a.cx - 46},${edgeY + lift} ${a.cx + 46},${edgeY + lift} ${a.cx + 14},${edgeY}`;
   }
   // Gentle quadratic curve. The control point is offset perpendicular to the
-  // segment, on the side facing away from the layout centroid, so edges fan
-  // outward instead of all bowing the same direction. The offset is capped and
-  // scales down for short edges; the marker stays oriented along the tangent.
-  const p1 = rectBorderPoint(a, b.cx, b.cy);
-  const p2 = rectBorderPoint(b, a.cx, a.cy);
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
+  // line of centers, on the side facing away from the layout centroid, so edges
+  // fan outward instead of all bowing the same direction. The endpoints are then
+  // taken where the node borders face the control point (not the opposite
+  // center), so the curve's tangent at each end runs straight through the
+  // control point: the arrowhead stays continuous with the stroke and enters the
+  // node along the curve rather than a few degrees off.
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
   const len = Math.hypot(dx, dy) || 1;
   const bow = Math.min(26, len * 0.16);
   let nx = -dy / len;
   let ny = dx / len;
-  if (centroid) {
-    // Flip the perpendicular so it points away from the centroid.
-    const midX = (p1.x + p2.x) / 2;
-    const midY = (p1.y + p2.y) / 2;
-    if (nx * (midX - centroid.x) + ny * (midY - centroid.y) < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
+  const midX = (a.cx + b.cx) / 2;
+  const midY = (a.cy + b.cy) / 2;
+  if (centroid && nx * (midX - centroid.x) + ny * (midY - centroid.y) < 0) {
+    nx = -nx;
+    ny = -ny;
   }
-  const mx = (p1.x + p2.x) / 2 + nx * bow;
-  const my = (p1.y + p2.y) / 2 + ny * bow;
+  const mx = midX + nx * bow;
+  const my = midY + ny * bow;
+  const p1 = rectBorderPoint(a, mx, my);
+  const p2 = rectBorderPoint(b, mx, my);
   return `M${p1.x},${p1.y} Q${mx},${my} ${p2.x},${p2.y}`;
 }
 
@@ -229,7 +229,13 @@ function createGraphView(container, options = {}) {
   let directed = options.directed !== false;
 
   let scene = { nodes: [], edges: [], byId: new Map(), adjacency: new Map(), width: 0, height: 0 };
-  let highlight = { selected: null, search: new Set() };
+  let highlight = { selected: null, search: new Set(), neighbors: new Set() };
+  // Positions of nodes the user has dragged, keyed by id. They survive live
+  // refreshes (a debugger step re-lays out only the untouched nodes) until the
+  // view is reopened or the layout is explicitly reset. The last payload is kept
+  // so a reset can re-run ELK from scratch.
+  const pinned = new Map();
+  let currentPayload = { nodes: [], edges: [] };
 
   const svg = d3
     .select(container)
@@ -239,18 +245,29 @@ function createGraphView(container, options = {}) {
     .attr('height', '100%');
 
   const defs = svg.append('defs');
-  defs
-    .append('marker')
-    .attr('id', 'graph-arrow')
-    .attr('viewBox', '0 0 10 10')
-    .attr('refX', 9)
-    .attr('refY', 5)
-    .attr('markerWidth', 7)
-    .attr('markerHeight', 7)
-    .attr('orient', 'auto-start-reverse')
-    .append('path')
-    .attr('d', 'M0,0 L10,5 L0,10 z')
-    .attr('fill', C.edgeDefault);
+  // Two arrowheads (default + selected color) sized in user space, so the head
+  // never grows when the edge thickens on selection and always matches the edge
+  // color. orient keeps it tangent to the curve at the endpoint.
+  function _defArrow(id, color) {
+    defs
+      .append('marker')
+      .attr('id', id)
+      .attr('viewBox', '0 0 10 10')
+      .attr('refX', 8.5)
+      .attr('refY', 5)
+      .attr('markerUnits', 'userSpaceOnUse')
+      .attr('markerWidth', 10)
+      .attr('markerHeight', 10)
+      .attr('orient', 'auto-start-reverse')
+      .append('path')
+      .attr('d', 'M0,0 L10,5 L0,10 z')
+      .attr('fill', color);
+  }
+  _defArrow('graph-arrow', C.edgeDefault);
+  _defArrow('graph-arrow-sel', C.nodeSelectedBorder || C.purple);
+
+  if (typeof installNodeGlossDef === 'function') installNodeGlossDef(defs);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs);
 
   const root = svg.append('g').attr('class', 'graph-root');
   const edgeLayer = root.append('g').attr('class', 'edge-layer');
@@ -265,19 +282,46 @@ function createGraphView(container, options = {}) {
   function _nodeFill(d) {
     if (d.id === highlight.selected) return C.nodeSelected;
     if (highlight.search.has(d.id)) return C.nodeSearchResult;
+    if (highlight.neighbors.has(d.id)) return C.nodeHighlighted;
     return C.nodeDefault;
   }
 
   function _nodeStroke(d) {
     if (d.id === highlight.selected) return C.nodeSelectedBorder || C.purple;
+    if (highlight.neighbors.has(d.id)) return C.nodeHighlightedBorder || C.orange;
     return C.nodeBorder;
   }
 
-  function _edgeColor(d) {
-    if (highlight.selected && (d.u === highlight.selected || d.v === highlight.selected)) {
-      return C.nodeSelectedBorder || C.purple;
+  // Ids adjacent to `id` in either direction, so selecting a node lifts its
+  // immediate neighborhood out of the background.
+  function _neighborIds(id) {
+    const set = new Set();
+    const entry = id == null ? null : scene.adjacency.get(id);
+    if (entry) {
+      for (const other of entry.out) set.add(other);
+      for (const other of entry.in) set.add(other);
     }
-    return C.edgeDefault;
+    return set;
+  }
+
+  function _edgeSelected(d) {
+    return !!highlight.selected && (d.u === highlight.selected || d.v === highlight.selected);
+  }
+
+  function _edgeColor(d) {
+    return _edgeSelected(d) ? C.nodeSelectedBorder || C.purple : C.edgeDefault;
+  }
+
+  function _edgeWidth(d) {
+    return _edgeSelected(d) ? 3 : 2;
+  }
+
+  // Pick the matching-color arrowhead for one end, or null when that end has no
+  // arrow (undirected edge, or a one-directional edge's tail).
+  function _markerUrl(d, isEnd) {
+    const present = isEnd ? d.arrowEnd : d.arrowStart;
+    if (!present) return null;
+    return _edgeSelected(d) ? 'url(#graph-arrow-sel)' : 'url(#graph-arrow)';
   }
 
   function draw(animate) {
@@ -293,13 +337,14 @@ function createGraphView(container, options = {}) {
       .style('opacity', 0);
     edgeEnter
       .merge(edges)
-      .attr('stroke-width', 2)
-      .attr('marker-start', (d) => (d.arrowStart ? 'url(#graph-arrow)' : null))
-      .attr('marker-end', (d) => (d.arrowEnd ? 'url(#graph-arrow)' : null))
+      .attr('stroke-linecap', 'round')
+      .attr('marker-start', (d) => _markerUrl(d, false))
+      .attr('marker-end', (d) => _markerUrl(d, true))
       .attr('d', (d) => d.path)
       .transition()
       .duration(dur)
       .style('opacity', 0.9)
+      .attr('stroke-width', (d) => _edgeWidth(d))
       .attr('stroke', (d) => _edgeColor(d));
 
     const nodes = nodeLayer.selectAll('g.node').data(scene.nodes, (d) => d.id);
@@ -314,15 +359,22 @@ function createGraphView(container, options = {}) {
     nodeEnter
       .append('rect')
       .attr('class', 'node-box')
-      .attr('rx', 8)
+      .attr('rx', 9)
       .attr('stroke-width', 2)
-      .attr('filter', 'drop-shadow(2px 3px 5px rgba(0,0,0,0.3))');
+      .attr('filter', 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))');
+    nodeEnter
+      .append('rect')
+      .attr('class', 'node-gloss')
+      .attr('rx', 9)
+      .attr('fill', 'url(#node-gloss)')
+      .attr('pointer-events', 'none');
     nodeEnter
       .append('text')
       .attr('class', 'node-value')
       .attr('text-anchor', 'middle')
       .attr('dy', '0.34em')
       .attr('font-size', 14)
+      .attr('font-weight', 600)
       .attr('fill', C.textDefault);
     nodeEnter.append('title');
 
@@ -332,16 +384,21 @@ function createGraphView(container, options = {}) {
       .duration(dur)
       .style('opacity', 1)
       .attr('transform', (d) => `translate(${d.cx},${d.cy})`);
-    nodeAll
-      .select('rect.node-box')
-      .attr('width', (d) => d.width)
-      .attr('height', (d) => d.height)
-      .attr('x', (d) => -d.width / 2)
-      .attr('y', (d) => -d.height / 2);
+    for (const cls of ['rect.node-box', 'rect.node-gloss']) {
+      nodeAll
+        .select(cls)
+        .attr('width', (d) => d.width)
+        .attr('height', (d) => d.height)
+        .attr('x', (d) => -d.width / 2)
+        .attr('y', (d) => -d.height / 2);
+    }
     nodeAll.select('text.node-value').text((d) => d.label);
     nodeAll.select('title').text((d) => `value: ${d.value}\naddress: ${d.address}`);
     if (typeof makeNodeDraggable === 'function') {
-      makeNodeDraggable(nodeAll, (d) => _rerouteIncidentEdges(d.id));
+      makeNodeDraggable(nodeAll, (d) => {
+        pinned.set(d.id, { cx: d.cx, cy: d.cy });
+        _rerouteIncidentEdges(d.id);
+      });
     }
     applyColors();
   }
@@ -361,6 +418,26 @@ function createGraphView(container, options = {}) {
       .attr('d', (e) => e.path);
   }
 
+  // Override the ELK positions of dragged nodes with their pinned coordinates
+  // and re-route every edge (the centroid shifts), so a manual arrangement is
+  // preserved across refreshes while the untouched nodes follow ELK.
+  function _applyPins() {
+    if (!pinned.size) return;
+    for (const n of scene.nodes) {
+      const p = pinned.get(n.id);
+      if (p) {
+        n.cx = p.cx;
+        n.cy = p.cy;
+        n.x = p.cx - n.width / 2;
+        n.y = p.cy - n.height / 2;
+      }
+    }
+    const centroid = _centroid(scene.byId);
+    for (const e of scene.edges) {
+      e.path = _graphEdgePath(scene.byId.get(e.u), scene.byId.get(e.v), e.selfLoop, centroid);
+    }
+  }
+
   function applyColors() {
     nodeLayer
       .selectAll('g.node')
@@ -369,10 +446,14 @@ function createGraphView(container, options = {}) {
       .duration(160)
       .attr('fill', (d) => _nodeFill(d))
       .attr('stroke', (d) => _nodeStroke(d));
-    edgeLayer
-      .selectAll('path.edge')
+    const allEdges = edgeLayer.selectAll('path.edge');
+    allEdges
+      .attr('marker-start', (d) => _markerUrl(d, false))
+      .attr('marker-end', (d) => _markerUrl(d, true));
+    allEdges
       .transition('recolor')
       .duration(160)
+      .attr('stroke-width', (d) => _edgeWidth(d))
       .attr('stroke', (d) => _edgeColor(d));
   }
 
@@ -405,11 +486,19 @@ function createGraphView(container, options = {}) {
   async function _layoutAndDraw(payload, animate) {
     const token = ++layoutToken;
     try {
+      currentPayload = payload;
       const keep = highlight.selected;
       const nextScene = await buildGraphScene(payload, directed);
       if (token !== layoutToken) return;
       scene = nextScene;
+      // Drop pins for nodes that no longer exist, then re-apply the survivors on
+      // top of the fresh ELK layout.
+      for (const id of [...pinned.keys()]) {
+        if (!scene.byId.has(id)) pinned.delete(id);
+      }
+      _applyPins();
       highlight.selected = scene.byId.has(keep) ? keep : null;
+      highlight.neighbors = _neighborIds(highlight.selected);
       draw(animate);
       if (!animate) fit();
     } catch (error) {
@@ -419,16 +508,24 @@ function createGraphView(container, options = {}) {
 
   return {
     async render(payload) {
-      highlight = { selected: null, search: new Set() };
+      highlight = { selected: null, search: new Set(), neighbors: new Set() };
+      pinned.clear();
       await _layoutAndDraw(payload, false);
     },
     async update(payload) {
       await _layoutAndDraw(payload, true);
     },
+    async resetLayout() {
+      pinned.clear();
+      await _layoutAndDraw(currentPayload, true);
+    },
     setDirected(value) {
       directed = !!value;
     },
     fit,
+    zoomBy(factor) {
+      svg.transition().duration(180).call(zoom.scaleBy, factor);
+    },
     orderedNodes() {
       return scene.nodes.map((n) => ({ ...n }));
     },
@@ -440,10 +537,12 @@ function createGraphView(container, options = {}) {
     },
     select(id) {
       highlight.selected = id;
+      highlight.neighbors = _neighborIds(id);
       applyColors();
     },
     clearSelection() {
       highlight.selected = null;
+      highlight.neighbors = new Set();
       applyColors();
     },
     setSearch(ids) {

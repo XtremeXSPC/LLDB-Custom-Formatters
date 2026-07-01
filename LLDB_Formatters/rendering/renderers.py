@@ -16,7 +16,7 @@ from typing import Iterable, Optional
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 _TREE_WEB_X_SPACING = 90
-_TREE_WEB_Y_SPACING = 90
+_TREE_WEB_Y_SPACING = 125
 _SEQUENCE_MAX_RENDERED_CELLS = 256
 
 

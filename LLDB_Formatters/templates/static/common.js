@@ -269,6 +269,62 @@ function rectBorderPoint(node, tx, ty) {
   return { x: node.cx + dx * s, y: node.cy + dy * s };
 }
 
+/* =====----- SHARED SVG SCENE CHROME ----------------------------------===== */
+// Install a faint dotted backdrop behind the scene to give the canvas depth and
+// a sense of space, like a professional graph editor. The rect is fixed to the
+// viewport (outside the pan/zoom group) so the texture stays calm while the
+// scene moves. The dot color is a neutral mid-tone that reads on both themes.
+function installCanvasBackdrop(svg, defs) {
+  const pattern = defs
+    .append('pattern')
+    .attr('id', 'dot-grid')
+    .attr('width', 24)
+    .attr('height', 24)
+    .attr('patternUnits', 'userSpaceOnUse');
+  pattern
+    .append('circle')
+    .attr('cx', 2)
+    .attr('cy', 2)
+    .attr('r', 1.3)
+    .attr('fill', '#565f89')
+    .attr('fill-opacity', 0.22);
+  svg
+    .append('rect')
+    .attr('class', 'bg-dots')
+    .attr('x', 0)
+    .attr('y', 0)
+    .attr('width', '100%')
+    .attr('height', '100%')
+    .attr('fill', 'url(#dot-grid)')
+    .attr('pointer-events', 'none');
+}
+
+// Define a state-independent "gloss" gradient: a soft top highlight fading to a
+// faint bottom shade. Painted as an overlay rect on top of the flat state color,
+// it gives every node a subtle 3D sheen regardless of its (changing) fill, so
+// selection/search recoloring still works underneath.
+function installNodeGlossDef(defs) {
+  const gradient = defs
+    .append('linearGradient')
+    .attr('id', 'node-gloss')
+    .attr('x1', 0)
+    .attr('y1', 0)
+    .attr('x2', 0)
+    .attr('y2', 1);
+  const stops = [
+    ['0%', '#ffffff', 0.22],
+    ['46%', '#ffffff', 0.05],
+    ['100%', '#000000', 0.13],
+  ];
+  for (const [offset, color, opacity] of stops) {
+    gradient
+      .append('stop')
+      .attr('offset', offset)
+      .attr('stop-color', color)
+      .attr('stop-opacity', opacity);
+  }
+}
+
 /* =====----- LIVE SNAPSHOT UPDATES ------------------------------------===== */
 // A retained CodeLLDB webview streams refreshed snapshots through
 // window.postMessage instead of reloading the document, so view state (camera,
