@@ -380,10 +380,28 @@ class StructureExtractorRegistration:
     detector: Callable[[object], bool]
     extractor: Callable[[object], object]
     source_plugin: Optional[str] = None
+    supports_max_items: bool = False
 
 
 CUSTOM_STRUCTURE_EXTRACTORS: List[StructureExtractorRegistration] = []
+_SORTED_CUSTOM_STRUCTURE_EXTRACTORS: Optional[
+    Tuple[StructureExtractorRegistration, ...]
+] = None
 _CUSTOM_STRUCTURE_KIND_PREFIX = "custom:"
+
+
+def _extractor_supports_max_items(extractor):
+    """Return whether a custom extractor accepts the bounded-extraction keyword."""
+
+    try:
+        signature = inspect.signature(extractor)
+    except (TypeError, ValueError):
+        return False
+
+    return any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD or parameter.name == "max_items"
+        for parameter in signature.parameters.values()
+    )
 
 
 def register_structure_extractor(
@@ -415,21 +433,29 @@ def register_structure_extractor(
         detector=detector,
         extractor=extractor,
         source_plugin=source_plugin,
+        supports_max_items=_extractor_supports_max_items(extractor),
     )
     for existing in CUSTOM_STRUCTURE_EXTRACTORS:
         if existing == registration:
             return existing
+    global _SORTED_CUSTOM_STRUCTURE_EXTRACTORS
     CUSTOM_STRUCTURE_EXTRACTORS.append(registration)
+    _SORTED_CUSTOM_STRUCTURE_EXTRACTORS = None
     return registration
 
 
 def _iter_custom_structure_extractors():
     """Yield custom extractors in deterministic priority order."""
 
-    return sorted(
-        CUSTOM_STRUCTURE_EXTRACTORS,
-        key=lambda registration: (-registration.priority, registration.name),
-    )
+    global _SORTED_CUSTOM_STRUCTURE_EXTRACTORS
+    if _SORTED_CUSTOM_STRUCTURE_EXTRACTORS is None:
+        _SORTED_CUSTOM_STRUCTURE_EXTRACTORS = tuple(
+            sorted(
+                CUSTOM_STRUCTURE_EXTRACTORS,
+                key=lambda registration: (-registration.priority, registration.name),
+            )
+        )
+    return _SORTED_CUSTOM_STRUCTURE_EXTRACTORS
 
 
 def _custom_structure_kind(name):
@@ -467,17 +493,7 @@ def _invoke_custom_structure_extractor(registration, valobj, max_items=None):
     """
 
     extractor = registration.extractor
-    try:
-        signature = inspect.signature(extractor)
-    except (TypeError, ValueError):
-        return extractor(valobj)
-
-    parameters = signature.parameters.values()
-    supports_max_items = any(
-        parameter.kind == inspect.Parameter.VAR_KEYWORD or parameter.name == "max_items"
-        for parameter in parameters
-    )
-    if supports_max_items:
+    if registration.supports_max_items:
         return extractor(valobj, max_items=max_items)
     return extractor(valobj)
 

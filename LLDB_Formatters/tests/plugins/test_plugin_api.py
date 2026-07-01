@@ -14,6 +14,7 @@ import importlib
 import unittest
 
 from LLDB_Formatters.commands.diagnostics import format_extraction_report
+from LLDB_Formatters.core import extraction as extraction_module
 from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
@@ -286,6 +287,56 @@ class TestPluginAPI(unittest.TestCase):
         self.assertEqual(extraction.size, 99)
         self.assertIn("plugin_extractor", report)
         self.assertIn(plugin.name, report)
+
+    def test_custom_extractor_signature_is_cached_at_registration(self):
+        """Ensure custom extractor invocation does not repeatedly introspect."""
+
+        plugin = register_plugin("unit_test_extractor_signature_cache_plugin", "0.1.0")
+        signature_calls = []
+        original_signature = extraction_module.inspect.signature
+
+        def detector(value):
+            return value.GetTypeName() == "PluginSignatureCache<int>"
+
+        def extractor(value, *, max_items=None):
+            return ExtractedLinearStructure(
+                diagnostics=ExtractionDiagnostics("linear"),
+                size=max_items,
+            )
+
+        def counting_signature(callable_obj):
+            signature_calls.append(callable_obj)
+            return original_signature(callable_obj)
+
+        try:
+            extraction_module.inspect.signature = counting_signature
+            register_structure_extractor(
+                "unit_test_signature_cache",
+                priority=100,
+                detector=detector,
+                extractor=extractor,
+                source_plugin=plugin,
+            )
+            value = MockSBValue(
+                name="signature_cache",
+                type_name="PluginSignatureCache<int>",
+            )
+
+            extracted_kind, extraction = extract_supported_structure(
+                value,
+                max_items=7,
+            )
+            _, second_extraction = extract_supported_structure(
+                value,
+                max_items=9,
+            )
+        finally:
+            extraction_module.inspect.signature = original_signature
+
+        self.assertEqual(signature_calls, [extractor])
+        self.assertEqual(extracted_kind, "custom:unit_test_signature_cache")
+        self.assertEqual(extraction.size, 7)
+        self.assertEqual(second_extraction.size, 9)
 
     def test_generic_summary_provider_formats_custom_linear_extraction(self):
         """Ensure custom linear extractors can reuse the core summary provider."""

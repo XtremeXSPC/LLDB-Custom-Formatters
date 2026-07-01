@@ -20,7 +20,10 @@ from LLDB_Formatters.core.extraction import (
 )
 from LLDB_Formatters.formatters.graph import GraphProvider, graph_node_summary_provider
 from LLDB_Formatters.formatters.linear import linear_container_summary_provider
-from LLDB_Formatters.schema.adapters import resolve_tree_container_schema
+from LLDB_Formatters.schema.adapters import (
+    resolve_linear_container_schema,
+    resolve_tree_container_schema,
+)
 from LLDB_Formatters.core.strategies import (
     InOrderTreeStrategy,
     PostOrderTreeStrategy,
@@ -44,6 +47,40 @@ def strip_ansi(text):
 
 class TestSchemaAdapters(unittest.TestCase):
     """Verify schema adapters across alternate container and node layouts."""
+
+    def test_adapter_resolution_reuses_child_and_type_lookups(self):
+        """Ensure one adapter selection does not repeat identical LLDB probes."""
+
+        class CountingSBValue(MockSBValue):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.child_lookup_counts = {}
+                self.type_lookup_count = 0
+
+            def GetChildMemberWithName(self, name):
+                self.child_lookup_counts[name] = (
+                    self.child_lookup_counts.get(name, 0) + 1
+                )
+                return super().GetChildMemberWithName(name)
+
+            def GetType(self):
+                self.type_lookup_count += 1
+                return super().GetType()
+
+        list_value = CountingSBValue(
+            children={
+                "first": MockSBValue(1),
+                "size": MockSBValue(1),
+            },
+            type_name="CountingLinkedList<int>",
+        )
+
+        schema = resolve_linear_container_schema(list_value)
+
+        self.assertEqual(schema.head_field, "first")
+        self.assertEqual(schema.size_field, "size")
+        self.assertEqual(list_value.child_lookup_counts["size"], 1)
+        self.assertEqual(list_value.type_lookup_count, 1)
 
     def test_linear_summary_supports_alternate_container_and_node_fields(self):
         """Ensure linear extraction resolves alternate container and node fields."""
