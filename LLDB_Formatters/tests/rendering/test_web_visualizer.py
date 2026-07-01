@@ -235,9 +235,9 @@ class TestWebVisualizer(unittest.TestCase):
         html = generate_tree_visualization_html(_make_tree(), traversal_name="inorder")
 
         self.assertIsNotNone(html)
-        self.assertIn('"label": "1: 1"', html)
-        self.assertIn('"label": "2: 2"', html)
-        self.assertIn('"label": "3: 3"', html)
+        self.assertIn('"value": "1", "order": 1', html)
+        self.assertIn('"value": "2", "order": 2', html)
+        self.assertIn('"value": "3", "order": 3', html)
         self.assertIn("<th>Traversal</th><td>inorder</td>", html)
 
     def test_tree_visualization_html_uses_configured_default_traversal(self):
@@ -252,7 +252,7 @@ class TestWebVisualizer(unittest.TestCase):
 
         self.assertIsNotNone(html)
         self.assertIn("<th>Traversal</th><td>postorder</td>", html)
-        self.assertIn('"label": "1: 1"', html)
+        self.assertIn('"value": "1", "order": 1', html)
 
     def test_tree_visualization_html_can_annotate_postorder_traversal(self):
         """Ensure tree HTML annotates postorder traversal labels correctly."""
@@ -262,9 +262,9 @@ class TestWebVisualizer(unittest.TestCase):
         )
 
         self.assertIsNotNone(html)
-        self.assertIn('"label": "1: 1"', html)
-        self.assertIn('"label": "2: 3"', html)
-        self.assertIn('"label": "3: 2"', html)
+        self.assertIn('"value": "1", "order": 1', html)
+        self.assertIn('"value": "3", "order": 2', html)
+        self.assertIn('"value": "2", "order": 3', html)
 
     def test_tree_visualization_html_handles_larger_tree_across_all_orders(self):
         """Ensure tree HTML stays correct across traversal orders on larger trees."""
@@ -285,19 +285,19 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIsNotNone(inorder_html)
         self.assertIsNotNone(postorder_html)
 
-        self.assertIn('"label": "1: 8"', preorder_html)
-        self.assertIn('"label": "4: 0"', preorder_html)
-        self.assertIn('"label": "10: 10"', preorder_html)
+        self.assertIn('"value": "8", "order": 1', preorder_html)
+        self.assertIn('"value": "0", "order": 4', preorder_html)
+        self.assertIn('"value": "10", "order": 10', preorder_html)
         self.assertNotIn("[invalid]", preorder_html)
 
-        self.assertIn('"label": "1: 0"', inorder_html)
-        self.assertIn('"label": "9: 8"', inorder_html)
-        self.assertIn('"label": "11: 10"', inorder_html)
+        self.assertIn('"value": "0", "order": 1', inorder_html)
+        self.assertIn('"value": "8", "order": 9', inorder_html)
+        self.assertIn('"value": "10", "order": 11', inorder_html)
         self.assertNotIn("[invalid]", inorder_html)
 
-        self.assertIn('"label": "1: 0"', postorder_html)
-        self.assertIn('"label": "4: 5"', postorder_html)
-        self.assertIn('"label": "11: 8"', postorder_html)
+        self.assertIn('"value": "0", "order": 1', postorder_html)
+        self.assertIn('"value": "5", "order": 4', postorder_html)
+        self.assertIn('"value": "8", "order": 11', postorder_html)
         self.assertNotIn("[invalid]", postorder_html)
 
     def test_tree_visualization_html_embeds_structural_layout_metadata(self):
@@ -596,9 +596,9 @@ class TestWebVisualizer(unittest.TestCase):
 
         self.assertIsNotNone(html)
         self.assertIn("<th>Root Address</th><td>0x20</td>", html)
-        self.assertIn('"label": "1: 1"', html)
-        self.assertIn('"label": "2: 2"', html)
-        self.assertIn('"label": "3: 3"', html)
+        self.assertIn('"value": "1", "order": 1', html)
+        self.assertIn('"value": "2", "order": 2', html)
+        self.assertIn('"value": "3", "order": 3', html)
         self.assertIn('"slot": "left"', html)
         self.assertIn("<th>Traversal</th><td>inorder</td>", html)
 

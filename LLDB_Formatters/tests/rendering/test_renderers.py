@@ -154,7 +154,11 @@ class TestRenderers(unittest.TestCase):
         )
         self.assertEqual(
             [node["label"] for node in payload["nodes_data"]],
-            ["2: left", "1: root", "3: right"],
+            ["left", "root", "right"],
+        )
+        self.assertEqual(
+            [node["order"] for node in payload["nodes_data"]],
+            [2, 1, 3],
         )
         self.assertEqual(
             payload["edges_data"],
@@ -368,7 +372,8 @@ class TestRenderers(unittest.TestCase):
 
         payload = build_tree_renderer_payload(extracted_tree, traversal_order=[0x20])
 
-        self.assertEqual(payload["nodes_data"][0]["label"], "1: [invalid]")
+        self.assertEqual(payload["nodes_data"][0]["label"], "[invalid]")
+        self.assertEqual(payload["nodes_data"][0]["order"], 1)
         self.assertEqual(payload["nodes_data"][0]["value"], "[invalid]")
         self.assertEqual(
             payload["nodes_data"][0]["title"], "Value: [invalid]\nAddress: 0x20"

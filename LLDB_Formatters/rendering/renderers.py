@@ -413,17 +413,19 @@ def build_tree_renderer_payload(
     nodes_data = []
     for node in _sorted_tree_nodes(extracted_tree):
         plain_value = _strip_ansi(node.value)
-        label = plain_value
-        if node.address in order_map:
-            label = f"{order_map[node.address]}: {label}"
+        # The visit order travels in its own field so the web view can render it
+        # as a small overlaid badge instead of crowding the node label; the DOT
+        # renderer, which has no badge, recomposes the "index: value" text itself.
+        order = order_map.get(node.address)
 
         node_id = _hex_address(node.address)
         position = layout.get(node.address, {})
         nodes_data.append(
             {
                 "id": node_id,
-                "label": label,
+                "label": plain_value,
                 "value": plain_value,
+                "order": order,
                 "title": f"Value: {plain_value}\nAddress: {node_id}",
                 "address": node_id,
                 "depth": position.get("depth"),
@@ -509,7 +511,10 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
     ]
 
     for node in payload["nodes_data"]:
-        label = _escape_dot_label(node["label"])
+        display = node["label"]
+        if node.get("order") is not None:
+            display = f"{node['order']}: {display}"
+        label = _escape_dot_label(display)
         dot_lines.append(f'  Node_{node["address"]} [label="{label}"];')
 
     for edge in payload["edges_data"]:
