@@ -227,9 +227,11 @@ manual duplication of provider lists.
 
 The central runtime behavior lives in:
 
-- `schema_adapters.py` for semantic role resolution;
+- `schema/adapters.py` and `schema/adapter_resolution.py` for semantic role resolution;
 - `pointers.py` for pointer-like and smart-pointer resolution;
-- `extraction.py` for normalized linear, tree, and graph extraction models;
+- `core/extraction_models.py` for normalized model contracts;
+- `core/extraction.py` for built-in linear, tree, and graph extraction;
+- `core/custom_extractors.py` for plugin-provided extractor registration;
 - `abi_layouts.py` for STL and ABI-sensitive probing.
 
 This layer is the principal boundary between raw `SBValue` inspection and
@@ -241,7 +243,8 @@ User-facing output is produced by:
 
 - `linear.py`, `tree.py`, and `graph.py` for LLDB summaries and commands;
 - `renderers.py` for deterministic payload and DOT generation;
-- `web_visualizer.py` plus the bundled templates for HTML rendering.
+- `rendering/render_bundles.py` for schema-backed HTML/live-update payloads;
+- `rendering/web_visualizer.py` plus the bundled templates for debugger webview commands.
 
 ### Traversal semantics
 

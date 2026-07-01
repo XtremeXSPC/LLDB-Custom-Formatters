@@ -574,7 +574,7 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with patch(
-            "LLDB_Formatters.rendering.web_visualizer._generate_html",
+            "LLDB_Formatters.rendering.render_bundles._generate_html",
             side_effect=HtmlGenerationError("template boom"),
         ):
             export_list_web_command(debugger, "my_list", result, {})

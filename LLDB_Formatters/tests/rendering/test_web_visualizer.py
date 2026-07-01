@@ -420,7 +420,7 @@ class TestWebVisualizer(unittest.TestCase):
         extraction = extract_linear_structure(list_value)
 
         with patch(
-            "LLDB_Formatters.rendering.web_visualizer.extract_structure_model",
+            "LLDB_Formatters.rendering.render_bundles.extract_structure_model",
             side_effect=AssertionError("unexpected second extraction"),
         ):
             html = generate_list_visualization_html(
@@ -454,7 +454,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.rendering.web_visualizer.build_list_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.render_bundles.build_list_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_list_visualization_html(
@@ -490,7 +490,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.rendering.web_visualizer.build_tree_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.render_bundles.build_tree_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_tree_visualization_html(
@@ -523,7 +523,7 @@ class TestWebVisualizer(unittest.TestCase):
         }
 
         with patch(
-            "LLDB_Formatters.rendering.web_visualizer.build_graph_renderer_payload_from_schema",
+            "LLDB_Formatters.rendering.render_bundles.build_graph_renderer_payload_from_schema",
             return_value=renderer_payload,
         ) as bridge:
             html = generate_graph_visualization_html(_make_graph(), directed=False)

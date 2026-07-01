@@ -14,6 +14,7 @@ import importlib
 import unittest
 
 from LLDB_Formatters.commands.diagnostics import format_extraction_report
+from LLDB_Formatters.core import custom_extractors as custom_extractors_module
 from LLDB_Formatters.core import extraction as extraction_module
 from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
@@ -293,7 +294,7 @@ class TestPluginAPI(unittest.TestCase):
 
         plugin = register_plugin("unit_test_extractor_signature_cache_plugin", "0.1.0")
         signature_calls = []
-        original_signature = extraction_module.inspect.signature
+        original_signature = custom_extractors_module.inspect.signature
 
         def detector(value):
             return value.GetTypeName() == "PluginSignatureCache<int>"
@@ -309,7 +310,7 @@ class TestPluginAPI(unittest.TestCase):
             return original_signature(callable_obj)
 
         try:
-            extraction_module.inspect.signature = counting_signature
+            custom_extractors_module.inspect.signature = counting_signature
             register_structure_extractor(
                 "unit_test_signature_cache",
                 priority=100,
@@ -331,7 +332,7 @@ class TestPluginAPI(unittest.TestCase):
                 max_items=9,
             )
         finally:
-            extraction_module.inspect.signature = original_signature
+            custom_extractors_module.inspect.signature = original_signature
 
         self.assertEqual(signature_calls, [extractor])
         self.assertEqual(extracted_kind, "custom:unit_test_signature_cache")

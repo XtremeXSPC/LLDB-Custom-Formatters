@@ -154,10 +154,10 @@ extension:
   user closes the tab (`on_did_dispose`), and pushes refreshed snapshots through
   `post_message`. It degrades to the legacy file/browser display when CodeLLDB
   is absent.
-- Each visualizer command produces a `RenderBundle(html, message)`: the full
-  document for panel creation and a structured `pretty-lldb/update` message for
-  in-place refresh. The `web_visualizer.py` commands route through a single
-  `_present_render_bundle(view_key, ...)` helper.
+- `rendering/render_bundles.py` produces each `RenderBundle(html, message)`:
+  the full document for panel creation and a structured `pretty-lldb/update`
+  message for in-place refresh. The `web_visualizer.py` commands route those
+  bundles through a single `_present_render_bundle(view_key, ...)` helper.
 - The bundled templates share `registerLiveUpdates(view, loadSnapshot)` in
   `common.js`; each SVG/D3 template adapts the streamed schema payload into its
   renderer scene while preserving camera, layout, and theme.
