@@ -61,6 +61,118 @@ class DynamicArraySnapshot:
     probe: Optional[ArrayStorageProbe] = None
 
 
+_MISSING = object()
+
+
+class _ArrayProbeContext:
+    """Cache one ADS storage-probe pass over an LLDB value."""
+
+    def __init__(self, value):
+        self.value = value
+        self._children = {}
+        self._unsigned_fields = {}
+        self._types = {}
+        self._type_sizes = {}
+        self._child_counts = {}
+        self._addresses = {}
+        self._template_element_type = _MISSING
+
+    def child(self, field_name):
+        """Return one named child from the root value, caching misses too."""
+
+        if not field_name:
+            return None
+        if field_name not in self._children:
+            self._children[field_name] = get_child_member_by_names(
+                self.value,
+                (field_name,),
+            )
+        return self._children[field_name]
+
+    def child_match(self, candidates):
+        """Return the first matching root child among candidate field names."""
+
+        for candidate in candidates:
+            child = self.child(candidate)
+            if child is not None:
+                return candidate, child
+        return None, None
+
+    def unsigned_field(self, field_name, default=None):
+        """Read and cache one unsigned root field."""
+
+        if not field_name:
+            return default
+        key = (field_name, default)
+        if key not in self._unsigned_fields:
+            child = self.child(field_name)
+            self._unsigned_fields[key] = (
+                _safe_unsigned(child, default=default) if child else default
+            )
+        return self._unsigned_fields[key]
+
+    def type_of(self, value):
+        """Return and cache the LLDB type object for a value."""
+
+        key = id(value)
+        if key not in self._types:
+            self._types[key] = _safe_type(value)
+        return self._types[key]
+
+    def type_byte_size(self, type_obj):
+        """Return and cache the positive byte size for a type object."""
+
+        key = id(type_obj)
+        if key not in self._type_sizes:
+            self._type_sizes[key] = _safe_type_byte_size(type_obj)
+        return self._type_sizes[key]
+
+    def child_count(self, value):
+        """Return and cache the visible child count for a value."""
+
+        key = id(value)
+        if key not in self._child_counts:
+            self._child_counts[key] = _safe_child_count(value)
+        return self._child_counts[key]
+
+    def value_address(self, value):
+        """Return and cache the address for a value."""
+
+        key = id(value)
+        if key not in self._addresses:
+            self._addresses[key] = _safe_value_address(value)
+        return self._addresses[key]
+
+    def template_element_type(self):
+        """Return and cache the first usable template argument type."""
+
+        if self._template_element_type is _MISSING:
+            type_obj = self.type_of(self.value)
+            element_type = None
+            if type_obj is not None:
+                try:
+                    candidate = type_obj.GetTemplateArgumentType(0)
+                except Exception:
+                    candidate = None
+                if self.type_byte_size(candidate):
+                    element_type = candidate
+            self._template_element_type = element_type
+        return self._template_element_type
+
+    def inline_storage_capacity(self, storage_value, element_type, fallback_size=None):
+        """Infer inline storage capacity with cached type/count lookups."""
+
+        storage_byte_size = self.type_byte_size(self.type_of(storage_value))
+        element_size = self.type_byte_size(element_type)
+        if storage_byte_size and element_size:
+            return max(fallback_size or 0, storage_byte_size // element_size)
+
+        child_count = self.child_count(storage_value)
+        if child_count:
+            return max(fallback_size or 0, child_count)
+        return fallback_size
+
+
 def _safe_is_valid(value):
     """Return whether a value behaves like a valid LLDB value."""
 
@@ -93,9 +205,11 @@ def _safe_unsigned(value, default=0):
     return default
 
 
-def _child_match(value, candidates):
+def _child_match(value, candidates, context=None):
     """Return the first matching child field and value."""
 
+    if context is not None:
+        return context.child_match(candidates)
     for candidate in candidates:
         child = get_child_member_by_names(value, (candidate,))
         if child is not None:
@@ -163,8 +277,11 @@ def _safe_value_address(value):
     return file_address if isinstance(file_address, int) and file_address >= 0 else 0
 
 
-def _container_template_element_type(value):
+def _container_template_element_type(value, context=None):
     """Return the first template argument type for ADS containers when usable."""
+
+    if context is not None:
+        return context.template_element_type()
 
     type_obj = _safe_type(value)
     if type_obj is None:
@@ -176,8 +293,15 @@ def _container_template_element_type(value):
     return element_type if _safe_type_byte_size(element_type) else None
 
 
-def _inline_storage_capacity(storage_value, element_type, fallback_size=None):
+def _inline_storage_capacity(storage_value, element_type, fallback_size=None, context=None):
     """Infer how many typed elements fit in raw inline storage."""
+
+    if context is not None:
+        return context.inline_storage_capacity(
+            storage_value,
+            element_type,
+            fallback_size=fallback_size,
+        )
 
     storage_byte_size = _safe_type_byte_size(_safe_type(storage_value))
     element_size = _safe_type_byte_size(element_type)
@@ -291,16 +415,29 @@ def _materialize_addressed_elements(
     return tuple(values)
 
 
-def probe_array_storage(value):
+def probe_array_storage(value, _context=None):
     """Infer the ADS array storage family from observable member fields."""
 
-    data_field, _ = _child_match(value, ("data_", "data"))
-    size_field, _ = _child_match(value, ("size_", "size", "length_", "length"))
-    capacity_field, _ = _child_match(value, ("capacity_", "capacity"))
-    logical_start_field, _ = _child_match(value, ("head_", "front_"))
-    gap_begin_field, _ = _child_match(value, ("gap_begin_", "gap_begin"))
-    gap_end_field, _ = _child_match(value, ("gap_end_", "gap_end"))
-    inline_storage_field, _ = _child_match(value, ("storage_", "storage", "data_"))
+    context = _context or _ArrayProbeContext(value)
+    data_field, _ = _child_match(value, ("data_", "data"), context=context)
+    size_field, _ = _child_match(
+        value,
+        ("size_", "size", "length_", "length"),
+        context=context,
+    )
+    capacity_field, _ = _child_match(value, ("capacity_", "capacity"), context=context)
+    logical_start_field, _ = _child_match(value, ("head_", "front_"), context=context)
+    gap_begin_field, _ = _child_match(
+        value,
+        ("gap_begin_", "gap_begin"),
+        context=context,
+    )
+    gap_end_field, _ = _child_match(value, ("gap_end_", "gap_end"), context=context)
+    inline_storage_field, _ = _child_match(
+        value,
+        ("storage_", "storage", "data_"),
+        context=context,
+    )
 
     has_ring_storage = (data_field or inline_storage_field) and logical_start_field
 
@@ -312,7 +449,7 @@ def probe_array_storage(value):
         kind = ArrayStorageKind.CONTIGUOUS
     elif inline_storage_field:
         kind = ArrayStorageKind.INLINE
-    elif _safe_child_count(value):
+    elif context.child_count(value):
         kind = ArrayStorageKind.VISIBLE_CHILDREN
     else:
         kind = ArrayStorageKind.UNKNOWN
@@ -329,11 +466,13 @@ def probe_array_storage(value):
     )
 
 
-def _field_unsigned(value, field_name, default=None):
+def _field_unsigned(value, field_name, default=None, context=None):
     """Read one unsigned field from `value` when present."""
 
     if not field_name:
         return default
+    if context is not None:
+        return context.unsigned_field(field_name, default=default)
     child = get_child_member_by_names(value, (field_name,))
     return _safe_unsigned(child, default=default) if child else default
 
@@ -341,25 +480,41 @@ def _field_unsigned(value, field_name, default=None):
 def snapshot_array_storage(value, *, max_items=None):
     """Return a materialized ADS array-like snapshot when debugger data permits it."""
 
-    probe = probe_array_storage(value)
-    declared_size = _field_unsigned(value, probe.size_field, default=None)
-    capacity = _field_unsigned(value, probe.capacity_field, default=None)
-    logical_start = _field_unsigned(value, probe.logical_start_field, default=0)
+    context = _ArrayProbeContext(value)
+    probe = probe_array_storage(value, _context=context)
+    declared_size = _field_unsigned(
+        value,
+        probe.size_field,
+        default=None,
+        context=context,
+    )
+    capacity = _field_unsigned(value, probe.capacity_field, default=None, context=context)
+    logical_start = _field_unsigned(
+        value,
+        probe.logical_start_field,
+        default=0,
+        context=context,
+    )
 
     if probe.kind == ArrayStorageKind.GAP:
-        gap_begin = _field_unsigned(value, probe.gap_begin_field, default=0) or 0
-        gap_end = _field_unsigned(value, probe.gap_end_field, default=gap_begin) or gap_begin
+        gap_begin = (
+            _field_unsigned(value, probe.gap_begin_field, default=0, context=context)
+            or 0
+        )
+        gap_end = (
+            _field_unsigned(
+                value,
+                probe.gap_end_field,
+                default=gap_begin,
+                context=context,
+            )
+            or gap_begin
+        )
         if capacity is not None:
             declared_size = max(0, capacity - max(0, gap_end - gap_begin))
 
-    data_member = (
-        get_child_member_by_names(value, (probe.data_field,)) if probe.data_field else None
-    )
-    inline_storage_member = (
-        get_child_member_by_names(value, (probe.inline_storage_field,))
-        if probe.inline_storage_field
-        else None
-    )
+    data_member = context.child(probe.data_field)
+    inline_storage_member = context.child(probe.inline_storage_field)
     if data_member and declared_size is not None:
         if probe.kind == ArrayStorageKind.RING and capacity:
             values = _materialize_addressed_elements(
@@ -392,10 +547,12 @@ def snapshot_array_storage(value, *, max_items=None):
             )
 
     if inline_storage_member and declared_size is not None:
+        element_type = _container_template_element_type(value, context=context)
         inline_capacity = _inline_storage_capacity(
             inline_storage_member,
-            _container_template_element_type(value),
+            element_type,
             fallback_size=capacity or declared_size,
+            context=context,
         )
         if probe.kind == ArrayStorageKind.RING and inline_capacity:
             inline_indices = _ring_physical_indices(
@@ -412,8 +569,8 @@ def snapshot_array_storage(value, *, max_items=None):
             declared_size,
             max_items=max_items,
             indices=inline_indices,
-            element_type=_container_template_element_type(value),
-            base_address=_safe_value_address(inline_storage_member),
+            element_type=element_type,
+            base_address=context.value_address(inline_storage_member),
         )
         if values:
             return DynamicArraySnapshot(
@@ -437,20 +594,22 @@ def snapshot_array_storage(value, *, max_items=None):
         if inline_storage_member:
             capacity = _inline_storage_capacity(
                 inline_storage_member,
-                _container_template_element_type(value),
+                _container_template_element_type(value, context=context),
                 fallback_size=visible_declared_size,
+                context=context,
             )
         else:
-            capacity = _safe_child_count(visible_source) or visible_declared_size
+            capacity = context.child_count(visible_source) or visible_declared_size
     if probe.kind == ArrayStorageKind.RING and capacity is None:
         if inline_storage_member:
             capacity = _inline_storage_capacity(
                 inline_storage_member,
-                _container_template_element_type(value),
+                _container_template_element_type(value, context=context),
                 fallback_size=visible_declared_size,
+                context=context,
             )
         else:
-            capacity = _safe_child_count(visible_source) or visible_declared_size
+            capacity = context.child_count(visible_source) or visible_declared_size
     if (
         probe.kind == ArrayStorageKind.RING
         and capacity is not None

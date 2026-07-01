@@ -47,6 +47,27 @@ def _byte_storage(address, byte_size):
     return storage
 
 
+class CountingSBValue(MockSBValue):
+    """Mock value that records selected debugger probe calls."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.child_lookup_counts = {}
+        self.type_lookup_count = 0
+
+    def GetChildMemberWithName(self, name):
+        """Count child lookups while preserving normal mock behavior."""
+
+        self.child_lookup_counts[name] = self.child_lookup_counts.get(name, 0) + 1
+        return super().GetChildMemberWithName(name)
+
+    def GetType(self):
+        """Count type lookups while preserving normal mock behavior."""
+
+        self.type_lookup_count += 1
+        return super().GetType()
+
+
 class TestAlgoDataStructArrayProbes(unittest.TestCase):
     """Verify ADS array storage inference and materialization fallbacks."""
 
@@ -218,6 +239,43 @@ class TestAlgoDataStructArrayProbes(unittest.TestCase):
         self.assertEqual(snapshot.capacity, 4)
         self.assertEqual(snapshot.logical_start, 1)
         self.assertEqual(_values(snapshot), ["10", "20", "30"])
+
+    def test_snapshot_reuses_inline_probe_lookups(self):
+        """Ensure byte-backed snapshots cache repeated field and type probes."""
+
+        storage = CountingSBValue(
+            name="storage_",
+            address=0x7000,
+            type_name="std::byte[16]",
+        )
+        storage.GetType().GetByteSize.return_value = 16
+        storage.type_lookup_count = 0
+        vector_value = CountingSBValue(
+            children={
+                "storage_": storage,
+                "size_": MockSBValue(2),
+            },
+            type_name="ads::arrays::StaticVector<int, 4>",
+            address_map={
+                0x7000: MockSBValue(1),
+                0x7004: MockSBValue(2),
+                0x7008: MockSBValue(99),
+                0x700C: MockSBValue(100),
+            },
+        )
+        vector_type = vector_value.GetType()
+        vector_type.GetTemplateArgumentType.return_value = _element_type(4)
+        vector_type.GetTemplateArgumentType.reset_mock()
+        vector_value.type_lookup_count = 0
+
+        snapshot = snapshot_array_storage(vector_value)
+
+        self.assertEqual(_values(snapshot), ["1", "2"])
+        self.assertEqual(snapshot.capacity, 4)
+        self.assertEqual(vector_value.child_lookup_counts["storage_"], 1)
+        self.assertEqual(vector_value.type_lookup_count, 1)
+        self.assertEqual(storage.type_lookup_count, 1)
+        vector_type.GetTemplateArgumentType.assert_called_once_with(0)
 
 
 if __name__ == "__main__":

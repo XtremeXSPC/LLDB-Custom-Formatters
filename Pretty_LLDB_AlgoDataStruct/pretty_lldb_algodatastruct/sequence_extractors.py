@@ -13,7 +13,6 @@ Version: 0.1.0
 """
 # ============================================================================ #
 
-import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -27,6 +26,7 @@ from LLDB_Formatters.plugins.api import (
 )
 
 from .array_probes import snapshot_array_storage
+from .type_tokens import type_has_token as _type_has_token
 
 ARRAY_SEQUENCE_TOKENS = (
     "ArrayView",
@@ -87,13 +87,6 @@ STORAGE_SEQUENCE_PLANS = (
         storage_fields=("data_", "data"),
     ),
 )
-
-
-def _type_has_token(type_name, token):
-    """Return whether a C++ type name contains `token` as a type identifier."""
-
-    pattern = rf"(?<![A-Za-z0-9_]){re.escape(token)}(?=\s*<|[^A-Za-z0-9_]|$)"
-    return re.search(pattern, type_name) is not None
 
 
 def _safe_type_name(value):

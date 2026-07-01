@@ -12,8 +12,6 @@ Version: 0.1.0
 """
 # ============================================================================ #
 
-import re
-
 from LLDB_Formatters.plugins.api import (
     ExtractedLinearStructure,
     ExtractionDiagnostics,
@@ -24,15 +22,9 @@ from LLDB_Formatters.plugins.api import (
     get_value_summary,
     register_structure_extractor,
 )
+from .type_tokens import type_has_token as _type_has_token
 
 DEFAULT_LINKED_LIMIT = 256
-
-
-def _type_has_token(type_name, token):
-    """Return whether a C++ type name contains `token` as a type identifier."""
-
-    pattern = rf"(?<![A-Za-z0-9_]){re.escape(token)}(?=\s*<|[^A-Za-z0-9_]|$)"
-    return re.search(pattern, type_name) is not None
 
 
 def _safe_type_name(value):
