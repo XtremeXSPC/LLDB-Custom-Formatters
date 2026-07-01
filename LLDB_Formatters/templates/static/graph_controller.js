@@ -16,6 +16,20 @@ function initGraphVisualizer(initialPayload) {
   let selectedId = null;
 
   view.render(payload);
+  renderMetrics();
+
+  function renderMetrics() {
+    const el = document.getElementById('metrics');
+    if (!el) return;
+    const nodeCount = (payload.nodes || []).length;
+    const edgeCount = (payload.edges || []).length;
+    const avgDegree = nodeCount ? (2 * edgeCount) / nodeCount : 0;
+    el.innerHTML =
+      createStatRow('Nodes', nodeCount) +
+      createStatRow('Edges', edgeCount) +
+      createStatRow('Type', payload.directed !== false ? 'directed' : 'undirected') +
+      createStatRow('Avg Degree', avgDegree.toFixed(2));
+  }
 
   function selectNode(id) {
     const node = view.orderedNodes().find((n) => n.id === id);
@@ -98,6 +112,10 @@ function initGraphVisualizer(initialPayload) {
 
   bind('btn-center', 'click', () => view.fit());
   bind('btn-clear', 'click', clearSelection);
+  bind('btn-zoom-in', 'click', () => view.zoomBy(1.25));
+  bind('btn-zoom-out', 'click', () => view.zoomBy(0.8));
+  bind('btn-zoom-reset', 'click', () => view.fit());
+  bind('btn-reset-layout', 'click', () => view.resetLayout());
   bind('btn-png', 'click', () => view.exportPNG('graph.png'));
   bind('btn-json', 'click', () =>
     exportJSON({ nodes: payload.nodes, edges: payload.edges }, 'graph-data.json')
@@ -106,6 +124,7 @@ function initGraphVisualizer(initialPayload) {
 
   registerLiveUpdates('graph', async (message) => {
     payload = message;
+    renderMetrics();
     view.setDirected(message.directed !== false);
     // ELK layout is asynchronous, so wait for it before re-syncing the panels
     // against the refreshed scene; otherwise the inspection reads the old nodes.

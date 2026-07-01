@@ -6,12 +6,29 @@
 
 function initTreeVisualizer(initialPayload) {
   const canvas = document.getElementById('canvas');
-  const view = createTreeView(canvas, { onNodeClick: (node) => selectNode(node.id) });
+  const view = createTreeView(canvas, {
+    onNodeClick: (node) => selectNode(node.id),
+    onCollapseChange: () => renderMetrics(),
+  });
 
   let payload = initialPayload;
   let selectedId = null;
 
   view.render(payload);
+  renderMetrics();
+
+  function renderMetrics() {
+    const el = document.getElementById('metrics');
+    if (!el || typeof view.metrics !== 'function') return;
+    const m = view.metrics();
+    el.innerHTML =
+      createStatRow('Nodes', m.nodes) +
+      createStatRow('Edges', m.edges) +
+      createStatRow('Height', m.depth) +
+      createStatRow('Leaf Nodes', m.leaves) +
+      createStatRow('Collapsed', m.collapsed) +
+      createStatRow('Avg Branching', m.avgBranching.toFixed(2));
+  }
 
   function selectNode(id) {
     const node = view.orderedNodes().find((n) => n.id === id);
@@ -95,6 +112,12 @@ function initTreeVisualizer(initialPayload) {
 
   bind('btn-center', 'click', () => view.fit());
   bind('btn-clear', 'click', clearSelection);
+  bind('btn-zoom-in', 'click', () => view.zoomBy(1.25));
+  bind('btn-zoom-out', 'click', () => view.zoomBy(0.8));
+  bind('btn-zoom-reset', 'click', () => view.fit());
+  bind('btn-reset-layout', 'click', () => view.resetLayout());
+  bind('btn-collapse-all', 'click', () => view.collapseAll());
+  bind('btn-expand-all', 'click', () => view.expandAll());
   bind('btn-png', 'click', () => view.exportPNG('tree.png'));
   bind('btn-json', 'click', () =>
     exportJSON({ nodes: payload.nodes, edges: payload.edges }, 'tree-data.json')
@@ -104,6 +127,7 @@ function initTreeVisualizer(initialPayload) {
   registerLiveUpdates('tree', (message) => {
     payload = message;
     view.update(message);
+    renderMetrics();
     const stillExists = selectedId && view.orderedNodes().some((n) => n.id === selectedId);
     if (stillExists) {
       renderSelectedNode(view.orderedNodes().find((n) => n.id === selectedId));

@@ -51,6 +51,12 @@
 
       <div class="stats-display type-info-display">__TYPE_INFO_HTML__</div>
 
+      <!-- Statistics -->
+      <div class="stats-display metrics-display">
+        <div class="section-title">Statistics</div>
+        <div id="metrics"></div>
+      </div>
+
       <!-- Search -->
       <div class="controls-section search-controls">
         <div class="section-title">Search</div>
@@ -84,19 +90,37 @@
           <button id="btn-center" class="button">Fit</button>
           <button id="btn-clear" class="button">Clear</button>
         </div>
+        <div class="button-group">
+          <button id="btn-zoom-out" class="button" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="btn-zoom-reset" class="button" title="Reset view">Reset</button>
+          <button id="btn-zoom-in" class="button" title="Zoom in" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+
+      <!-- Layout -->
+      <div class="controls-section">
+        <div class="section-title">Layout</div>
+        <div class="button-group">
+          <button id="btn-reset-layout" class="button" title="Restore automatic layout">
+            Reset layout
+          </button>
+        </div>
       </div>
 
       <!-- Legend -->
       <div class="legend">
         <div class="section-title">Legend</div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #7aa2f7"></span><span>node</span>
+          <span class="legend-color" style="background: #7aa2f7"></span><span>Node</span>
         </div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #bb9af7"></span><span>selected</span>
+          <span class="legend-color" style="background: #bb9af7"></span><span>Selected</span>
         </div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #f7768e"></span><span>search match</span>
+          <span class="legend-color" style="background: #e0af68"></span><span>Adjacent</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: #f7768e"></span><span>Search</span>
         </div>
       </div>
 

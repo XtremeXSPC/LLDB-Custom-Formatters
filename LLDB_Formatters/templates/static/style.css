@@ -41,7 +41,7 @@
   --shadow-color: rgba(0, 0, 0, 0.3);
   --shadow-elevation-1: 0 2px 4px var(--shadow-color);
   --shadow-elevation-2: 0 6px 20px var(--shadow-color);
-  --border-radius-panel: 14px;
+  --border-radius-panel: 12px;
   --border-radius-element: 8px;
 }
 
@@ -114,11 +114,31 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: #bb9af7 transparent;
+  scrollbar-color: var(--bg-interactive-hover) transparent;
   transition:
     transform 0.35s cubic-bezier(0.2, 1, 0.2, 1),
     opacity 0.35s ease;
   color: var(--text-primary);
+}
+
+/* Slim, themed scrollbar for the Chromium-based webview (VS Code / CodeLLDB),
+   where the default track is heavy. The thumb is inset via a transparent border
+   so it reads as a soft pill rather than a solid bar. */
+#info-box::-webkit-scrollbar {
+  width: 10px;
+}
+#info-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+#info-box::-webkit-scrollbar-thumb {
+  background: var(--bg-interactive-hover);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+#info-box::-webkit-scrollbar-thumb:hover {
+  background: var(--text-comment);
+  background-clip: padding-box;
 }
 
 #info-box.hidden {
@@ -314,13 +334,14 @@ body {
   transition: all 0.2s ease;
   background: var(--bg-interactive);
   color: var(--text-secondary);
-  box-shadow: var(--shadow-elevation-1);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   letter-spacing: 0.1px;
 }
+/* Buttons sit flat on the card at rest and lift only on interaction, so the
+   panel reads calm instead of a field of floating chips. */
 .button:hover,
 .theme-controls button:hover {
   background: var(--bg-interactive-hover);
@@ -329,11 +350,25 @@ body {
   transform: translateY(-1px);
   box-shadow: 0 4px 10px var(--shadow-color);
 }
+.button:active,
+.theme-controls button:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
 .button.active {
   background: #7aa2f7;
   color: #ffffff;
   border-color: #7aa2f7;
   box-shadow: 0 2px 8px rgba(122, 162, 247, 0.35);
+}
+
+/* Keyboard focus is clearly visible without disturbing the mouse-driven look. */
+.button:focus-visible,
+.theme-controls button:focus-visible,
+.icon-btn:focus-visible,
+#toggle-info-btn:focus-visible {
+  outline: 2px solid #7aa2f7;
+  outline-offset: 2px;
 }
 
 .animation-controls {
@@ -410,6 +445,23 @@ body {
 }
 .connected-nodes {
   border-left: 2px solid #e0af68;
+}
+/* Statistics panel: a blue left accent sets it apart as the structure's data
+   readout. Typography mirrors the Information table for a consistent, calm feel
+   (secondary keys, monospace primary values), with tabular figures so columns
+   of numbers stay aligned. */
+.metrics-display {
+  border-left: 2px solid #7aa2f7;
+}
+.metrics-display .stat-key {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.metrics-display .stat-value {
+  font-size: 10.5px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Stat rows */
@@ -563,12 +615,58 @@ body {
   margin-bottom: 0;
 }
 .legend-color {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  margin-right: 8px;
+  margin-right: 9px;
   flex-shrink: 0;
-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 0 0 2px var(--bg-main),
+    0 0 6px rgba(0, 0, 0, 0.4);
+}
+
+/* =====----- TREE COLLAPSE/EXPAND HANDLE ------------------------------===== */
+/* Small circular toggle on the bottom edge of a tree node: minus to collapse an
+   expanded subtree, "+N" (descendant count) to expand a collapsed one. */
+.collapse-toggle-bg {
+  fill: var(--bg-interactive);
+  stroke: var(--border-color);
+  stroke-width: 1.5;
+  transition:
+    fill 0.15s ease,
+    stroke 0.15s ease;
+}
+.collapse-toggle:hover .collapse-toggle-bg {
+  fill: #7aa2f7;
+  stroke: #7aa2f7;
+}
+.collapse-toggle.is-collapsed .collapse-toggle-bg {
+  fill: #e0af68;
+  stroke: #c49a61;
+}
+.collapse-toggle-label {
+  fill: var(--text-primary);
+  pointer-events: none;
+}
+.collapse-toggle.is-collapsed .collapse-toggle-label {
+  fill: #1a1b26;
+}
+.collapse-toggle:hover .collapse-toggle-label {
+  fill: #ffffff;
+}
+
+/* =====----- TREE VISIT-ORDER BADGE -----------------------------------===== */
+/* Small circular tag pinned to a node's top-left corner showing its position in
+   the traversal sequence. Themed via CSS in the live view; the renderer also
+   sets base colors as presentation attributes for the stylesheet-less PNG. */
+.order-badge-bg {
+  fill: var(--bg-surface);
+  stroke: #7aa2f7;
+  stroke-width: 1.5;
+}
+.order-badge-label {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
 }
 
 /* =====----- MISCELLANEOUS --------------------------------------------===== */
