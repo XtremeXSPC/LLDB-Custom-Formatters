@@ -76,6 +76,10 @@ def formatter_help_command(debugger, command, result, internal_dict):
   formatter_plugins
     - Shows plugin load results and registered plugin metadata.
 
+  formatter_types (alias: `ftypes`)
+    - Lists every registered type formatter (synthetic and summary). The startup
+      log stays terse; run this to see the full table on demand.
+
   formatter_export_json [{C_ARG}<variable> [file.json]{C_RST}] (alias: `fjson`)
     - Emits a versioned JSON schema payload for supported structures.
 
@@ -109,6 +113,49 @@ def formatter_help_command(debugger, command, result, internal_dict):
     - Shows this help message.
 """
     result.AppendMessage(help_message)
+
+
+def formatter_types_command(debugger, command, result, internal_dict):
+    """
+    List every registered type formatter (synthetic and summary) on demand.
+
+    The debugger startup log is intentionally terse — it prints only a one-line
+    registration summary — so this command exposes the full per-type table when
+    the user actually wants it, without flooding the Run and Debug console.
+    """
+    use_colors = should_use_colors()
+    C_TTL = Colors.GREEN if use_colors else ""
+    C_CMD = Colors.BOLD_CYAN if use_colors else ""
+    C_ARG = Colors.YELLOW if use_colors else ""
+    C_RST = Colors.RESET if use_colors else ""
+
+    registry_items = list(registry.FORMATTER_REGISTRY)
+    # Group by the provider path (all graph, then all linear, then all tree, ...)
+    # and order each group by its regex, so the table reads tidily instead of
+    # following the interleaved registration order.
+    synthetic = sorted(
+        (item for item in registry_items if item["type"] == "synthetic"),
+        key=lambda item: (item["class_path"], item["regex"]),
+    )
+    summary = sorted(
+        (item for item in registry_items if item["type"] == "summary"),
+        key=lambda item: (item["function_path"], item["regex"]),
+    )
+
+    lines = [
+        f"{C_TTL}Registered type formatters "
+        f"({len(synthetic)} synthetic, {len(summary)} summary){C_RST}",
+        "",
+        f"{C_CMD}Synthetic providers:{C_RST}",
+    ]
+    for item in synthetic:
+        lines.append(f"  {item['class_path']}  ->  '{C_ARG}{item['regex']}{C_RST}'")
+    lines.append("")
+    lines.append(f"{C_CMD}Summary providers:{C_RST}")
+    for item in summary:
+        lines.append(f"  {item['function_path']}  ->  '{C_ARG}{item['regex']}{C_RST}'")
+
+    result.AppendMessage("\n".join(lines))
 
 
 def _formatter_load_order_key(item):
@@ -180,7 +227,6 @@ def __lldb_init_module(debugger, internal_dict):
 
     use_colors = should_use_colors()
     C_GREEN = Colors.GREEN if use_colors else ""
-    C_YELLOW = Colors.YELLOW if use_colors else ""
     C_CYAN = Colors.BOLD_CYAN if use_colors else ""
     C_RESET = Colors.RESET if use_colors else ""
 
@@ -201,7 +247,12 @@ def __lldb_init_module(debugger, internal_dict):
     _register_bundled_plugins()
 
     # =====----- DYNAMIC FORMATTER REGISTRATION -------------------------===== #
-    # Iterate over the registry populated by the @register decorators.
+    # Iterate over the registry populated by the @register decorators. The
+    # per-type outcome is intentionally not printed here: emitting one line per
+    # registration floods the Run and Debug console. A single summary line is
+    # printed afterwards, and `formatter_types` lists the full table on demand.
+    synthetic_count = 0
+    summary_count = 0
     for item in _iter_formatter_registry_in_load_order():
         regex = item["regex"]
 
@@ -212,9 +263,7 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeNameSpecifier(regex, True),
                 lldb.SBTypeSummary.CreateWithFunctionName(function_path),
             )
-            print(
-                f"  - Registered summary: {function_path} for '{C_YELLOW}{regex}{C_RESET}'"
-            )
+            summary_count += 1
 
         elif item["type"] == "synthetic":
             class_path = item["class_path"]
@@ -223,9 +272,14 @@ def __lldb_init_module(debugger, internal_dict):
                 lldb.SBTypeNameSpecifier(regex, True),
                 lldb.SBTypeSynthetic.CreateWithClassName(class_path),
             )
-            print(
-                f"  - Registered synthetic: {class_path} for '{C_YELLOW}{regex}{C_RESET}'"
-            )
+            synthetic_count += 1
+
+    total_registrations = synthetic_count + summary_count
+    print(
+        f"  - Registered {total_registrations} type formatters "
+        f"({synthetic_count} synthetic, {summary_count} summary). "
+        f"Run '{C_CYAN}formatter_types{C_RESET}' to list them."
+    )
 
     # =====----- REGISTER CUSTOM LLDB COMMANDS --------------------------===== #
     command_map = {
@@ -234,6 +288,7 @@ def __lldb_init_module(debugger, internal_dict):
         "formatter_config": "LLDB_Formatters.core.config.formatter_config_command",
         "formatter_explain": "LLDB_Formatters.commands.diagnostics.formatter_explain_command",
         "formatter_plugins": "LLDB_Formatters.plugins.loader.formatter_plugins_command",
+        "formatter_types": "LLDB_Formatters.formatter_types_command",
         "formatter_export_json": "LLDB_Formatters.commands.json_export.formatter_export_json_command",
         # Console Tree.
         "pptree": "LLDB_Formatters.formatters.tree.pptree_command",
@@ -261,6 +316,7 @@ def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand("command alias fhelp formatter_help")
     debugger.HandleCommand("command alias fexplain formatter_explain")
     debugger.HandleCommand("command alias fplugins formatter_plugins")
+    debugger.HandleCommand("command alias ftypes formatter_types")
     debugger.HandleCommand("command alias fjson formatter_export_json")
     debugger.HandleCommand("command alias webs webseq")
     debugger.HandleCommand("command alias webt webtree")

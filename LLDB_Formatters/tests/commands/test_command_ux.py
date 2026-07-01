@@ -11,7 +11,6 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-import importlib
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -33,7 +32,10 @@ from LLDB_Formatters.core.extraction import (
 from LLDB_Formatters.formatters.graph import export_graph_command
 from LLDB_Formatters.commands.json_export import formatter_export_json_command
 from LLDB_Formatters.plugins.api import register_plugin, register_structure_extractor
-from LLDB_Formatters.schema.snapshot import SchemaSnapshotResult, UnsupportedSchemaModelError
+from LLDB_Formatters.schema.snapshot import (
+    SchemaSnapshotResult,
+    UnsupportedSchemaModelError,
+)
 from LLDB_Formatters.core.structure_models import StructureModel
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.formatters.tree import (
@@ -225,7 +227,8 @@ class TestCommandUX(unittest.TestCase):
         export_graph_command(_make_debugger(), "", result, {})
 
         self.assertEqual(
-            result.error, "Usage: export_graph <variable> [file.dot] [directed|undirected]"
+            result.error,
+            "Usage: export_graph <variable> [file.dot] [directed|undirected]",
         )
 
     def test_webgraph_usage_is_specific(self):
@@ -235,7 +238,9 @@ class TestCommandUX(unittest.TestCase):
 
         export_graph_web_command(_make_debugger(), "", result, {})
 
-        self.assertEqual(result.error, "Usage: webgraph <variable> [directed|undirected]")
+        self.assertEqual(
+            result.error, "Usage: webgraph <variable> [directed|undirected]"
+        )
 
     def test_webtree_usage_is_specific(self):
         """Ensure webtree reports a precise usage string."""
@@ -244,7 +249,9 @@ class TestCommandUX(unittest.TestCase):
 
         export_tree_web_command(_make_debugger(), "", result, {})
 
-        self.assertEqual(result.error, "Usage: webtree <variable> [preorder|inorder|postorder]")
+        self.assertEqual(
+            result.error, "Usage: webtree <variable> [preorder|inorder|postorder]"
+        )
 
     def test_pptree_usage_is_specific(self):
         """Ensure pptree reports a precise usage string."""
@@ -253,7 +260,9 @@ class TestCommandUX(unittest.TestCase):
 
         pptree_command(_make_debugger(), "", result, {})
 
-        self.assertEqual(result.error, "Usage: pptree <variable> [preorder|inorder|postorder]")
+        self.assertEqual(
+            result.error, "Usage: pptree <variable> [preorder|inorder|postorder]"
+        )
 
     def test_graph_commands_validate_mode_argument(self):
         """Ensure graph commands reject unsupported rendering modes."""
@@ -348,7 +357,10 @@ class TestCommandUX(unittest.TestCase):
         g_config.tree_max_depth = depth + 2
         try:
             tree_value = MockSBValue(
-                children={"root": _make_right_skewed_tree(depth), "size": MockSBValue(depth)},
+                children={
+                    "root": _make_right_skewed_tree(depth),
+                    "size": MockSBValue(depth),
+                },
                 name="deep_tree",
                 type_name="MyBinaryTree<int>",
             )
@@ -447,7 +459,9 @@ class TestCommandUX(unittest.TestCase):
 
         formatter_config_command(None, "summary_max_items 10 extra", result, {})
 
-        self.assertEqual(result.error, "Usage: formatter_config [<setting_name> [<value>]]")
+        self.assertEqual(
+            result.error, "Usage: formatter_config [<setting_name> [<value>]]"
+        )
 
     def test_formatter_config_can_inspect_single_setting(self):
         """Ensure formatter_config can inspect one setting with metadata."""
@@ -474,7 +488,9 @@ class TestCommandUX(unittest.TestCase):
         formatter_config_command(None, "summary_max_items", inspect_result, {})
 
         self.assertEqual(set_result.messages, ["Set summary_max_items -> 12"])
-        self.assertEqual(reset_result.messages, ["Reset formatter settings to defaults."])
+        self.assertEqual(
+            reset_result.messages, ["Reset formatter settings to defaults."]
+        )
         self.assertIn("summary_max_items = 30", "\n".join(inspect_result.messages))
 
     def test_invalid_execution_context_is_shared_across_commands(self):
@@ -495,7 +511,9 @@ class TestCommandUX(unittest.TestCase):
             with self.subTest(command=command_fn.__name__):
                 result = MockResult()
                 command_fn(debugger, command_text, result, {})
-                self.assertEqual(result.error, "Cannot execute command: no selected frame.")
+                self.assertEqual(
+                    result.error, "Cannot execute command: no selected frame."
+                )
 
     def test_missing_variable_message_is_shared_across_commands(self):
         """Ensure commands share the same missing-variable error message."""
@@ -587,9 +605,13 @@ class TestCommandUX(unittest.TestCase):
 
         result = MockResult()
 
-        formatter_export_json_command(_make_debugger(), "my_list out.json extra", result, {})
+        formatter_export_json_command(
+            _make_debugger(), "my_list out.json extra", result, {}
+        )
 
-        self.assertEqual(result.error, "Usage: formatter_export_json <variable> [file.json]")
+        self.assertEqual(
+            result.error, "Usage: formatter_export_json <variable> [file.json]"
+        )
 
     def test_formatter_export_json_uses_snapshot_result_errors(self):
         """Ensure JSON export keeps UX stable over the snapshot bridge."""
@@ -654,7 +676,9 @@ class TestCommandUX(unittest.TestCase):
         result = MockResult()
 
         with tempfile.NamedTemporaryFile(suffix=".json") as tmp_file:
-            formatter_export_json_command(debugger, f"empty_tree {tmp_file.name}", result, {})
+            formatter_export_json_command(
+                debugger, f"empty_tree {tmp_file.name}", result, {}
+            )
             tmp_file.seek(0)
             payload = json.loads(tmp_file.read().decode("utf-8"))
 
@@ -712,6 +736,22 @@ class TestCommandUX(unittest.TestCase):
         rendered = "\n".join(result.messages)
         self.assertNotIn("\x1b[", rendered)
         self.assertIn("formatter_plugins", rendered)
+
+    def test_formatter_types_lists_registrations_without_color(self):
+        result = MockResult()
+
+        with patch.dict(
+            "os.environ",
+            {"TERM_PROGRAM": "vscode", "NO_COLOR": "1"},
+            clear=False,
+        ):
+            formatter_package.formatter_types_command(None, "", result, {})
+
+        rendered = "\n".join(result.messages)
+        self.assertNotIn("\x1b[", rendered)
+        self.assertIn("Synthetic providers:", rendered)
+        self.assertIn("Summary providers:", rendered)
+        self.assertIn("Registered type formatters", rendered)
 
     def test_export_graph_reports_empty_graph_consistently(self):
         graph_value = MockSBValue(
@@ -792,7 +832,9 @@ class TestCommandUX(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=".") as tmpdir:
             output_path = f"{tmpdir}/tree.dot"
             result = MockResult()
-            export_tree_command(debugger, f"plugin_tree {output_path} inorder", result, {})
+            export_tree_command(
+                debugger, f"plugin_tree {output_path} inorder", result, {}
+            )
             with open(output_path, "r", encoding="utf-8") as dot_file:
                 dot_content = dot_file.read()
 
@@ -831,7 +873,9 @@ class TestCommandUX(unittest.TestCase):
             extractor=extractor,
             source_plugin=plugin,
         )
-        graph_value = MockSBValue(name="plugin_graph", type_name="PluginExportGraph<int>")
+        graph_value = MockSBValue(
+            name="plugin_graph", type_name="PluginExportGraph<int>"
+        )
         debugger = _make_debugger(values={"plugin_graph": graph_value})
 
         with tempfile.TemporaryDirectory(dir=".") as tmpdir:
@@ -842,7 +886,9 @@ class TestCommandUX(unittest.TestCase):
                 dot_content = dot_file.read()
 
         self.assertIsNone(result.error)
-        self.assertIn("Successfully exported directed graph", "\n".join(result.messages))
+        self.assertIn(
+            "Successfully exported directed graph", "\n".join(result.messages)
+        )
         self.assertIn('Node_0x10 [label="10"];', dot_content)
         self.assertIn('Node_0x20 [label="20"];', dot_content)
         self.assertIn("Node_0x10 -> Node_0x20;", dot_content)
