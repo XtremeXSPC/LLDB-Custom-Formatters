@@ -9,6 +9,7 @@ for export commands and regression tests.
 Author: XtremeXSPC
 Version: 0.5.0.dev0
 """
+
 # ============================================================================ #
 
 import re
@@ -78,7 +79,6 @@ def _ordered_tree_edges(extracted_tree):
     deterministic source/target sort for orphaned edge records.
     """
 
-    nodes_by_address = _tree_nodes_by_address(extracted_tree)
     edge_lookup = {(edge.source, edge.target): edge for edge in extracted_tree.edges}
     ordered_edges = []
     seen_keys = set()
@@ -168,11 +168,7 @@ def _compute_generic_tree_layout(extracted_tree):
 
     while stack:
         node_address, depth = stack.pop()
-        if (
-            node_address == 0
-            or node_address not in nodes_by_address
-            or node_address in seen
-        ):
+        if node_address == 0 or node_address not in nodes_by_address or node_address in seen:
             continue
         seen.add(node_address)
         ordered_addresses.append(node_address)
@@ -275,6 +271,25 @@ def build_list_renderer_payload(extracted_list):
             )
 
         seen_addresses.add(node.address)
+
+    # A container that is circular by contract but stores no physical tail->head
+    # pointer (e.g. the ADS CircularLinkedList, whose tail `next_` is null and
+    # whose circularity lives in the iterators) gets a distinct "logical wrap"
+    # back-edge so the circular nature is visible, without pretending a real
+    # pointer exists. It is skipped when a physical cycle edge was already
+    # emitted above, and the schema serialization stays free of it.
+    has_physical_cycle = any(edge["kind"] == "cycle" for edge in edges_data)
+    if extracted_list.is_circular and not has_physical_cycle and nodes_data:
+        edges_data.append(
+            {
+                "from": nodes_data[-1]["id"],
+                "to": nodes_data[0]["id"],
+                "arrows": "to",
+                "kind": "cycle_semantic",
+                "is_cycle_edge": True,
+                "semantic": True,
+            }
+        )
 
     return {
         "nodes_data": nodes_data,
@@ -400,9 +415,7 @@ def build_sequence_renderer_payload(extracted_list):
     }
 
 
-def build_tree_renderer_payload(
-    extracted_tree, traversal_order: Optional[Iterable[int]] = None
-):
+def build_tree_renderer_payload(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
     """Translate an extracted tree into deterministic node and edge payloads."""
 
     order_map = {}
@@ -445,9 +458,7 @@ def build_tree_renderer_payload(
         "nodes_data": nodes_data,
         "edges_data": edges_data,
         "root_address": (
-            _hex_address(extracted_tree.root_address)
-            if extracted_tree.root_address
-            else None
+            _hex_address(extracted_tree.root_address) if extracted_tree.root_address else None
         ),
         "tree_size": extracted_tree.size if extracted_tree.size is not None else "N/A",
         "child_mode": extracted_tree.child_mode,
@@ -499,9 +510,7 @@ def build_graph_renderer_payload(extracted_graph, directed=True):
 def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
     """Render an extracted tree as Graphviz DOT with deterministic ordering."""
 
-    payload = build_tree_renderer_payload(
-        extracted_tree, traversal_order=traversal_order
-    )
+    payload = build_tree_renderer_payload(extracted_tree, traversal_order=traversal_order)
 
     dot_lines = [
         "digraph Tree {",
@@ -535,9 +544,7 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 left_id = _dot_tree_node_id(left_child)
                 right_id = _dot_tree_node_id(right_child)
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_id}; }}")
-                dot_lines.append(
-                    f'  {left_id} -> {right_id} [style="invis", weight=100];'
-                )
+                dot_lines.append(f'  {left_id} -> {right_id} [style="invis", weight=100];')
                 continue
 
             if left_child and not right_child:
@@ -546,13 +553,9 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {right_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(
-                    f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];'
-                )
+                dot_lines.append(f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];')
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_placeholder}; }}")
-                dot_lines.append(
-                    f'  {left_id} -> {right_placeholder} [style="invis", weight=100];'
-                )
+                dot_lines.append(f'  {left_id} -> {right_placeholder} [style="invis", weight=100];')
                 continue
 
             if right_child and not left_child:
@@ -561,13 +564,9 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {left_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(
-                    f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];'
-                )
+                dot_lines.append(f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];')
                 dot_lines.append(f"  {{ rank=same; {left_placeholder}; {right_id}; }}")
-                dot_lines.append(
-                    f'  {left_placeholder} -> {right_id} [style="invis", weight=100];'
-                )
+                dot_lines.append(f'  {left_placeholder} -> {right_id} [style="invis", weight=100];')
 
     dot_lines.append("}")
     return "\n".join(dot_lines)

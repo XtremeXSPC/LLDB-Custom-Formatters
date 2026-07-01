@@ -2,7 +2,8 @@
 // Orchestration layer for the SVG grid view: wires the side-panel controls to
 // the renderer and keeps the inspection panels in sync. The renderer owns the
 // canvas; this controller owns selection, search, animated traversal, and
-// export, mirroring list_controller.js so the two views feel consistent.
+// export. Shared scaffolding (search, panel toggles, traversal engine, standard
+// controls) comes from common.js, mirroring list_controller.js.
 
 function initSequenceVisualizer(initialPayload) {
   const canvas = document.getElementById('canvas');
@@ -10,13 +11,26 @@ function initSequenceVisualizer(initialPayload) {
 
   let payload = initialPayload;
   let selectedId = null;
-  let traversal = { timer: null, index: 0, playing: false };
+  const traversal = createTraversalController(view, { itemsFn: () => view.orderedCells() });
 
   view.render(payload);
+  renderMetrics();
+
+  // ----- Statistics ----- //
+  function renderMetrics() {
+    const m = typeof view.metrics === 'function' ? view.metrics() : null;
+    if (!m) return;
+    const loadPct = `${Math.round(m.load * 100)}%`;
+    renderMetricsRows([
+      ['Size', m.size],
+      ['Capacity', m.capacity],
+      ['Load', loadPct],
+    ]);
+  }
 
   // ----- Selection + neighbor inspection ----- //
   function selectCell(id) {
-    stopTraversal();
+    traversal.stop();
     const cell = view.orderedCells().find((c) => c.id === id);
     if (!cell) return;
     selectedId = id;
@@ -32,7 +46,7 @@ function initSequenceVisualizer(initialPayload) {
       createStatRow('Index', cell.index) +
       createStatRow('Value', cell.value) +
       createStatRowHtml('Address', createAddressChip(cell.address));
-    document.getElementById('node-info').style.display = 'block';
+    showPanel('node-info');
   }
 
   function renderNeighbors(id) {
@@ -56,128 +70,47 @@ function initSequenceVisualizer(initialPayload) {
   }
 
   function clearSelection() {
-    stopTraversal();
+    traversal.stop();
     selectedId = null;
     view.clearSelection();
     view.setSearch([]);
-    const search = document.getElementById('search-input');
-    if (search) search.value = '';
-    updateSearchCount(null);
-    hide('node-info');
-    hide('connected-nodes');
+    const box = document.getElementById('search-input');
+    if (box) box.value = '';
+    setSearchCount(null);
+    hidePanel('node-info');
+    hidePanel('connected-nodes');
   }
 
   // ----- Search by element value ----- //
   function search(query) {
-    const q = (query || '').trim().toLowerCase();
-    if (!q) {
+    const matches = runValueSearch(view.orderedCells(), query, ['value']);
+    if (matches === null) {
       view.setSearch([]);
-      updateSearchCount(null);
+      setSearchCount(null);
       return;
     }
-    const matches = view.orderedCells().filter((c) => c.value.toLowerCase().includes(q));
     view.setSearch(matches.map((c) => c.id));
-    updateSearchCount(matches.length);
-  }
-
-  function updateSearchCount(count) {
-    const el = document.getElementById('search-count');
-    if (el) el.textContent = count === null ? '' : `${count} match${count === 1 ? '' : 'es'}`;
-  }
-
-  // ----- Animated traversal (index 0 -> end) ----- //
-  function speed() {
-    const el = document.getElementById('speed-range');
-    return el ? parseInt(el.value, 10) : 500;
-  }
-
-  function setPlayLabel(playing) {
-    const btn = document.getElementById('btn-play');
-    if (!btn) return;
-    const icon = playing ? svgIcons.pause : svgIcons.play;
-    btn.innerHTML = `<span class="button-icon">${icon}</span> ${playing ? 'Pause' : 'Play Traversal'}`;
-  }
-
-  function tick() {
-    const cells = view.orderedCells();
-    if (traversal.index >= cells.length) {
-      stopTraversal();
-      return;
-    }
-    view.setCurrent(cells[traversal.index].id);
-    traversal.index += 1;
-  }
-
-  function playTraversal() {
-    if (traversal.playing) {
-      pauseTraversal();
-      return;
-    }
-    const cells = view.orderedCells();
-    if (!cells.length) return;
-    if (traversal.index >= cells.length) traversal.index = 0;
-    traversal.playing = true;
-    setPlayLabel(true);
-    tick();
-    traversal.timer = setInterval(tick, speed());
-  }
-
-  function pauseTraversal() {
-    traversal.playing = false;
-    setPlayLabel(false);
-    if (traversal.timer) clearInterval(traversal.timer);
-    traversal.timer = null;
-  }
-
-  function stepTraversal() {
-    pauseTraversal();
-    const cells = view.orderedCells();
-    if (!cells.length) return;
-    if (traversal.index >= cells.length) traversal.index = 0;
-    tick();
-  }
-
-  function stopTraversal() {
-    pauseTraversal();
-    traversal.index = 0;
-    view.setCurrent(null);
-  }
-
-  // ----- Helpers ----- //
-  function hide(id) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-  }
-
-  function bind(id, event, handler) {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener(event, handler);
+    setSearchCount(matches.length);
   }
 
   // ----- Control wiring ----- //
-  bind('btn-center', 'click', () => view.fit());
-  bind('btn-clear', 'click', clearSelection);
-  bind('btn-play', 'click', playTraversal);
-  bind('btn-step', 'click', stepTraversal);
-  bind('btn-stop', 'click', stopTraversal);
-  bind('btn-png', 'click', () => view.exportPNG('sequence.png'));
-  bind('btn-json', 'click', () =>
-    exportJSON({ cells: payload.cells, markers: payload.markers }, 'sequence-data.json')
-  );
-  bind('search-input', 'input', (event) => search(event.target.value));
-  bind('speed-range', 'input', (event) => {
-    const label = document.getElementById('speed-value');
-    if (label) label.textContent = `${event.target.value}ms`;
-    if (traversal.playing) {
-      clearInterval(traversal.timer);
-      traversal.timer = setInterval(tick, speed());
-    }
+  installStandardControls(view, {
+    pngName: 'sequence.png',
+    jsonName: 'sequence-data.json',
+    jsonData: () => ({ cells: payload.cells, markers: payload.markers }),
+    onClear: clearSelection,
+    onSearch: search,
   });
+  bindControl('btn-play', 'click', traversal.play);
+  bindControl('btn-step', 'click', traversal.step);
+  bindControl('btn-stop', 'click', traversal.stop);
+  traversal.bindSpeed();
 
   // ----- Live updates from Python (post_message) ----- //
   registerLiveUpdates('sequence', (message) => {
     payload = message;
     view.update(message);
+    renderMetrics();
     const stillExists = selectedId && view.orderedCells().some((c) => c.id === selectedId);
     if (stillExists) {
       const cell = view.orderedCells().find((c) => c.id === selectedId);
@@ -185,8 +118,8 @@ function initSequenceVisualizer(initialPayload) {
       renderNeighbors(selectedId);
     } else {
       selectedId = null;
-      hide('node-info');
-      hide('connected-nodes');
+      hidePanel('node-info');
+      hidePanel('connected-nodes');
     }
     search(document.getElementById('search-input')?.value || '');
   });

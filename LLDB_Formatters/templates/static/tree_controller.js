@@ -2,7 +2,8 @@
 // Orchestration layer for the SVG tree view: wires the side-panel controls to
 // the renderer and keeps the inspection panels in sync. The renderer owns the
 // canvas (deterministic layout, drawing, highlight); this controller owns
-// selection, parent/child inspection, search, export, and live refresh.
+// selection, parent/child inspection, search, export, and live refresh. Shared
+// scaffolding comes from common.js so all four views stay consistent.
 
 function initTreeVisualizer(initialPayload) {
   const canvas = document.getElementById('canvas');
@@ -18,16 +19,16 @@ function initTreeVisualizer(initialPayload) {
   renderMetrics();
 
   function renderMetrics() {
-    const el = document.getElementById('metrics');
-    if (!el || typeof view.metrics !== 'function') return;
+    if (typeof view.metrics !== 'function') return;
     const m = view.metrics();
-    el.innerHTML =
-      createStatRow('Nodes', m.nodes) +
-      createStatRow('Edges', m.edges) +
-      createStatRow('Height', m.depth) +
-      createStatRow('Leaf Nodes', m.leaves) +
-      createStatRow('Collapsed', m.collapsed) +
-      createStatRow('Avg Branching', m.avgBranching.toFixed(2));
+    renderMetricsRows([
+      ['Nodes', m.nodes],
+      ['Edges', m.edges],
+      ['Height', m.depth],
+      ['Leaf Nodes', m.leaves],
+      ['Collapsed', m.collapsed],
+      ['Avg Branching', m.avgBranching.toFixed(2)],
+    ]);
   }
 
   function selectNode(id) {
@@ -45,7 +46,7 @@ function initTreeVisualizer(initialPayload) {
     details.innerHTML =
       createStatRow('Value', node.value) +
       createStatRowHtml('Address', createAddressChip(node.address));
-    document.getElementById('node-info').style.display = 'block';
+    showPanel('node-info');
   }
 
   function renderNeighbors(id) {
@@ -74,55 +75,34 @@ function initTreeVisualizer(initialPayload) {
     selectedId = null;
     view.clearSelection();
     view.setSearch([]);
-    const search = document.getElementById('search-input');
-    if (search) search.value = '';
-    updateSearchCount(null);
-    hide('node-info');
-    hide('connected-nodes');
+    const box = document.getElementById('search-input');
+    if (box) box.value = '';
+    setSearchCount(null);
+    hidePanel('node-info');
+    hidePanel('connected-nodes');
   }
 
   function search(query) {
-    const q = (query || '').trim().toLowerCase();
-    if (!q) {
+    const matches = runValueSearch(view.orderedNodes(), query);
+    if (matches === null) {
       view.setSearch([]);
-      updateSearchCount(null);
+      setSearchCount(null);
       return;
     }
-    const matches = view
-      .orderedNodes()
-      .filter((n) => n.value.toLowerCase().includes(q) || n.label.toLowerCase().includes(q));
     view.setSearch(matches.map((n) => n.id));
-    updateSearchCount(matches.length);
+    setSearchCount(matches.length);
   }
 
-  function updateSearchCount(count) {
-    const el = document.getElementById('search-count');
-    if (el) el.textContent = count === null ? '' : `${count} match${count === 1 ? '' : 'es'}`;
-  }
-
-  function hide(id) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-  }
-
-  function bind(id, event, handler) {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener(event, handler);
-  }
-
-  bind('btn-center', 'click', () => view.fit());
-  bind('btn-clear', 'click', clearSelection);
-  bind('btn-zoom-in', 'click', () => view.zoomBy(1.25));
-  bind('btn-zoom-out', 'click', () => view.zoomBy(0.8));
-  bind('btn-zoom-reset', 'click', () => view.fit());
-  bind('btn-reset-layout', 'click', () => view.resetLayout());
-  bind('btn-collapse-all', 'click', () => view.collapseAll());
-  bind('btn-expand-all', 'click', () => view.expandAll());
-  bind('btn-png', 'click', () => view.exportPNG('tree.png'));
-  bind('btn-json', 'click', () =>
-    exportJSON({ nodes: payload.nodes, edges: payload.edges }, 'tree-data.json')
-  );
-  bind('search-input', 'input', (event) => search(event.target.value));
+  // ----- Control wiring ----- //
+  installStandardControls(view, {
+    pngName: 'tree.png',
+    jsonName: 'tree-data.json',
+    jsonData: () => ({ nodes: payload.nodes, edges: payload.edges }),
+    onClear: clearSelection,
+    onSearch: search,
+  });
+  bindControl('btn-collapse-all', 'click', () => view.collapseAll());
+  bindControl('btn-expand-all', 'click', () => view.expandAll());
 
   registerLiveUpdates('tree', (message) => {
     payload = message;
@@ -134,8 +114,8 @@ function initTreeVisualizer(initialPayload) {
       renderNeighbors(selectedId);
     } else {
       selectedId = null;
-      hide('node-info');
-      hide('connected-nodes');
+      hidePanel('node-info');
+      hidePanel('connected-nodes');
     }
     search(document.getElementById('search-input')?.value || '');
   });

@@ -105,6 +105,151 @@ function createNodeChip(arrow, label, extra) {
   return `<div class="connected-node-item"><span class="rel-arrow">${escapeHtml(arrow)}</span>${escapeHtml(label)}${extraHtml}</div>`;
 }
 
+/* =====----- CONTROLLER PRIMITIVES ------------------------------------===== */
+// Small shared helpers that every visualizer controller uses to wire the side
+// panel. They exist so the per-view controllers stay thin and consistent: the
+// four controllers previously duplicated these verbatim.
+
+// Hide/show a panel block by id, no-op when the element is absent.
+function hidePanel(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
+}
+
+function showPanel(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'block';
+}
+
+// Attach one event listener, guarded so a view lacking the control is skipped.
+function bindControl(id, event, handler) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(event, handler);
+}
+
+// Update the `#search-count` caption. `null` clears it; a number pluralizes.
+function setSearchCount(count) {
+  const el = document.getElementById('search-count');
+  if (el) el.textContent = count == null ? '' : `${count} match${count === 1 ? '' : 'es'}`;
+}
+
+// Case-insensitive substring match over the given string accessors of each item.
+// Returns the matching items, or `null` for an empty query so callers can tell
+// "no active search" apart from "search with zero matches".
+function runValueSearch(items, query, accessors = ['value', 'label']) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return null;
+  return (items || []).filter((item) =>
+    accessors.some((key) => {
+      const v = item[key];
+      return typeof v === 'string' && v.toLowerCase().includes(q);
+    })
+  );
+}
+
+// Render the Statistics panel from `[label, value]` pairs, reusing createStatRow.
+function renderMetricsRows(rows) {
+  const el = document.getElementById('metrics');
+  if (!el) return;
+  el.innerHTML = (rows || []).map(([key, value]) => createStatRow(key, value)).join('');
+}
+
+// Wire the controls every view shares (fit, clear, zoom, reset-layout, export,
+// search). Each binding is guarded, so a view that omits a button — or a view
+// method — simply skips it. View-specific controls stay in each controller.
+function installStandardControls(view, options = {}) {
+  const {
+    pngName = 'view.png',
+    jsonName = 'data.json',
+    jsonData = () => ({}),
+    onClear = () => {},
+    onSearch = null,
+  } = options;
+  bindControl('btn-center', 'click', () => view.fit && view.fit());
+  bindControl('btn-clear', 'click', onClear);
+  bindControl('btn-zoom-in', 'click', () => view.zoomBy && view.zoomBy(1.25));
+  bindControl('btn-zoom-out', 'click', () => view.zoomBy && view.zoomBy(0.8));
+  bindControl('btn-zoom-reset', 'click', () => view.fit && view.fit());
+  bindControl('btn-reset-layout', 'click', () => view.resetLayout && view.resetLayout());
+  bindControl('btn-png', 'click', () => view.exportPNG && view.exportPNG(pngName));
+  bindControl('btn-json', 'click', () => exportJSON(jsonData(), jsonName));
+  if (onSearch) bindControl('search-input', 'input', (event) => onSearch(event.target.value));
+}
+
+// Shared animated-traversal engine for the ordered views (list, sequence). The
+// `view` must expose `setCurrent(id|null)`; `itemsFn()` returns the ordered
+// items (each with an `.id`) to walk. Speed is read live from `#speed-range`
+// and the `#btn-play` label toggles between Play/Pause with the shared icons.
+function createTraversalController(view, options = {}) {
+  const itemsFn = options.itemsFn || (() => []);
+  const playLabel = options.playLabel || 'Play Traversal';
+  const state = { timer: null, index: 0, playing: false };
+
+  function speed() {
+    const el = document.getElementById('speed-range');
+    return el ? parseInt(el.value, 10) : 500;
+  }
+  function setPlayLabel(playing) {
+    const btn = document.getElementById('btn-play');
+    if (!btn) return;
+    const icon = playing ? svgIcons.pause : svgIcons.play;
+    btn.innerHTML = `<span class="button-icon">${icon}</span> ${playing ? 'Pause' : playLabel}`;
+  }
+  function tick() {
+    const items = itemsFn();
+    if (state.index >= items.length) {
+      stop();
+      return;
+    }
+    view.setCurrent(items[state.index].id);
+    state.index += 1;
+  }
+  function play() {
+    if (state.playing) {
+      pause();
+      return;
+    }
+    const items = itemsFn();
+    if (!items.length) return;
+    if (state.index >= items.length) state.index = 0;
+    state.playing = true;
+    setPlayLabel(true);
+    tick();
+    state.timer = setInterval(tick, speed());
+  }
+  function pause() {
+    state.playing = false;
+    setPlayLabel(false);
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null;
+  }
+  function step() {
+    pause();
+    const items = itemsFn();
+    if (!items.length) return;
+    if (state.index >= items.length) state.index = 0;
+    tick();
+  }
+  function stop() {
+    pause();
+    state.index = 0;
+    view.setCurrent(null);
+  }
+  // Wire the speed slider so its caption tracks the value and a running
+  // traversal re-arms at the new interval.
+  function bindSpeed() {
+    bindControl('speed-range', 'input', (event) => {
+      const label = document.getElementById('speed-value');
+      if (label) label.textContent = `${event.target.value}ms`;
+      if (state.playing) {
+        clearInterval(state.timer);
+        state.timer = setInterval(tick, speed());
+      }
+    });
+  }
+  return { play, pause, step, stop, bindSpeed, isPlaying: () => state.playing };
+}
+
 /* =====----- ICON INJECTION -------------------------------------------===== */
 
 /**

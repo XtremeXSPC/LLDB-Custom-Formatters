@@ -5,45 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pretty LLDB — List Visualizer</title>
     <style>
-      __SHARED_CSS__ body {
-        padding: 0;
-        margin: 0;
-      }
-      #canvas {
-        position: absolute;
-        inset: 0;
-        width: 100vw;
-        height: 100vh;
-      }
-      .list-svg {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-      .legend-line {
-        display: inline-block;
-        width: 22px;
-        height: 0;
-        border-top-width: 3px;
-        border-top-style: solid;
-        vertical-align: middle;
-        margin-right: 8px;
-      }
-      .search-count {
-        font-size: 11px;
-        color: var(--text-comment-dark, #565f89);
-        margin-top: 6px;
-        min-height: 13px;
-      }
-      .speed-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 8px;
-      }
-      .speed-row input[type='range'] {
-        flex: 1;
-      }
+      __SHARED_CSS__
     </style>
   </head>
   <body>
@@ -68,6 +30,12 @@
       </div>
 
       <div class="stats-display type-info-display">__TYPE_INFO_HTML__</div>
+
+      <!-- Statistics -->
+      <div class="stats-display metrics-display">
+        <div class="section-title">Statistics</div>
+        <div id="metrics"></div>
+      </div>
 
       <!-- Search -->
       <div class="controls-section search-controls">
@@ -94,9 +62,9 @@
           <button id="btn-stop" class="button">Stop</button>
         </div>
         <div class="speed-row">
-          <span style="font-size: 11px">Speed</span>
+          <span class="speed-label">Speed</span>
           <input type="range" id="speed-range" min="150" max="1500" step="50" value="500" />
-          <span id="speed-value" style="font-size: 11px">500ms</span>
+          <span id="speed-value" class="speed-label">500ms</span>
         </div>
       </div>
 
@@ -108,7 +76,7 @@
 
       <!-- Neighbors -->
       <div class="connected-nodes" id="connected-nodes" style="display: none">
-        <div class="section-title">Neighbors</div>
+        <div class="section-title">Adjacent</div>
         <div id="connected-list"></div>
       </div>
 
@@ -128,34 +96,43 @@
           <button id="btn-center" class="button">Fit</button>
           <button id="btn-clear" class="button">Clear</button>
         </div>
+        <div class="button-group">
+          <button id="btn-zoom-out" class="button" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="btn-zoom-reset" class="button" title="Reset view">Reset</button>
+          <button id="btn-zoom-in" class="button" title="Zoom in" aria-label="Zoom in">+</button>
+        </div>
       </div>
 
       <!-- Legend -->
       <div class="legend">
         <div class="section-title">Legend</div>
         <div class="legend-item">
-          <span class="legend-line" style="border-color: #565f89"></span><span>next</span>
+          <span class="legend-line" style="border-color: #565f89"></span><span>Next</span>
         </div>
         <div class="legend-item">
           <span class="legend-line" style="border-color: #bb9af7; border-top-style: dashed"></span
-          ><span>prev (real)</span>
+          ><span>Prev</span>
         </div>
         <div class="legend-item">
           <span class="legend-line" style="border-color: #f7768e"></span
-          ><span>cycle / back-edge</span>
+          ><span>Cycle / Back-Edge</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-line" style="border-color: #7dcfff; border-top-style: dashed"></span
+          ><span>Logical Wrap (Circular)</span>
         </div>
         <div class="legend-item">
           <span class="legend-color" style="background: #e0af68"></span
-          ><span>head / tail anchor</span>
+          ><span>Head / Tail Anchor</span>
         </div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #bb9af7"></span><span>selected</span>
+          <span class="legend-color" style="background: #bb9af7"></span><span>Selected</span>
         </div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #9ece6a"></span><span>traversal step</span>
+          <span class="legend-color" style="background: #9ece6a"></span><span>Traversal Step</span>
         </div>
         <div class="legend-item">
-          <span class="legend-color" style="background: #f7768e"></span><span>search match</span>
+          <span class="legend-color" style="background: #f7768e"></span><span>Search Match</span>
         </div>
       </div>
 

@@ -374,6 +374,32 @@ class TestAlgoDataStructLinkedListExtraction(unittest.TestCase):
         self.assertEqual(len(cycle_relationships), 1)
         self.assertEqual(cycle_relationships[0]["to"], "0x110")
 
+    def test_ads_semantic_circular_list_draws_logical_wrap_edge(self):
+        """A semantic circular list gets a distinct logical-wrap render edge,
+        while a physical one keeps the real cycle edge instead."""
+
+        _, semantic = extract_supported_structure(_ads_circular_list_value())
+        semantic_payload = build_list_renderer_payload(semantic)
+        semantic_kinds = [edge["kind"] for edge in semantic_payload["edges_data"]]
+        self.assertIn("cycle_semantic", semantic_kinds)
+        self.assertNotIn("cycle", semantic_kinds)
+        wrap = next(
+            edge
+            for edge in semantic_payload["edges_data"]
+            if edge["kind"] == "cycle_semantic"
+        )
+        self.assertEqual((wrap["from"], wrap["to"]), ("0x130", "0x110"))
+        self.assertTrue(wrap["semantic"])
+
+        _, physical = extract_supported_structure(
+            _ads_circular_list_value(physical_cycle=True)
+        )
+        physical_kinds = [
+            edge["kind"] for edge in build_list_renderer_payload(physical)["edges_data"]
+        ]
+        self.assertIn("cycle", physical_kinds)
+        self.assertNotIn("cycle_semantic", physical_kinds)
+
     def test_ads_doubly_list_populates_real_prev_and_tail(self):
         """Ensure generic ADS doubly extraction uses prev and tail members."""
 

@@ -8,6 +8,11 @@
 // are intrinsically linear, so layout is deterministic here; ELK is reserved
 // for views whose layout is non-trivial (trees, graphs, hash tables).
 
+// Distinct hue for the "logical wrap" back-edge of a semantically circular list
+// (one with no physical tail->head pointer). Kept apart from the red physical
+// cycle color so the two cases never read as the same thing.
+const LIST_SEMANTIC_CYCLE_COLOR = '#7dcfff';
+
 const LIST_GEOMETRY = {
   nodeWidth: 132,
   nodeHeight: 52,
@@ -139,12 +144,15 @@ function _edgePath(G, a, b, kind, vertical) {
     const dip = 48;
     return `M${p1.x},${p1.y} C${p1.x - 36},${p1.y + dip} ${p2.x + 36},${p2.y + dip} ${p2.x},${p2.y}`;
   }
-  if (kind === 'cycle') {
+  if (kind === 'cycle' || kind === 'cycle_semantic') {
     if (vertical) {
-      const p1 = pa.bottom;
-      const p2 = pb.top;
-      const bulge = 100;
-      return `M${p1.x},${p1.y} C${p1.x - bulge},${p1.y + 44} ${p2.x - bulge},${p2.y - 44} ${p2.x},${p2.y}`;
+      // Route the wrap arc down the right-hand side: the head anchor already
+      // occupies the left in vertical layout, so a left-side loop would collide
+      // with it. Both ends attach to the nodes' right ports and bulge outward.
+      const p1 = pa.right;
+      const p2 = pb.right;
+      const bulge = 90;
+      return `M${p1.x},${p1.y} C${p1.x + bulge},${p1.y} ${p2.x + bulge},${p2.y} ${p2.x},${p2.y}`;
     }
     const p1 = pa.right;
     const p2 = pb.left;
@@ -185,6 +193,7 @@ function createListView(container, options = {}) {
     ['arrow-next', C.edgeDefault],
     ['arrow-prev', C.purple],
     ['arrow-cycle', C.red],
+    ['arrow-cycle_semantic', LIST_SEMANTIC_CYCLE_COLOR],
     ['arrow-sel', C.nodeSelectedBorder || C.purple],
   ]) {
     defs
@@ -200,6 +209,14 @@ function createListView(container, options = {}) {
       .attr('d', 'M0,0 L10,5 L0,10 z')
       .attr('fill', color);
   }
+
+  // Shared scene chrome (dot-grid backdrop + node gloss), matching the tree and
+  // graph views so all four canvases read as one product.
+  const defPrefix =
+    typeof uniqueSvgDefPrefix === 'function' ? uniqueSvgDefPrefix('list') : 'pretty-lldb-list';
+  let nodeGlossId = `${defPrefix}-node-gloss`;
+  if (typeof installNodeGlossDef === 'function') nodeGlossId = installNodeGlossDef(defs, defPrefix);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs, defPrefix);
 
   const root = svg.append('g').attr('class', 'list-root');
   const edgeLayer = root.append('g').attr('class', 'edge-layer');
@@ -229,7 +246,10 @@ function createListView(container, options = {}) {
     const incidentToSelected =
       highlight.selected && (d.from === highlight.selected || d.to === highlight.selected);
     if (incidentToSelected) return C.nodeSelectedBorder || C.purple;
-    return d.kind === 'prev' ? C.purple : d.kind === 'cycle' ? C.red : C.edgeDefault;
+    if (d.kind === 'prev') return C.purple;
+    if (d.kind === 'cycle') return C.red;
+    if (d.kind === 'cycle_semantic') return LIST_SEMANTIC_CYCLE_COLOR;
+    return C.edgeDefault;
   }
 
   function draw(animate) {
@@ -247,7 +267,9 @@ function createListView(container, options = {}) {
     edgeEnter
       .merge(edges)
       .attr('stroke-width', (d) => (d.kind === 'cycle' ? 2.5 : 2))
-      .attr('stroke-dasharray', (d) => (d.kind === 'prev' ? '6 4' : null))
+      .attr('stroke-dasharray', (d) =>
+        d.kind === 'prev' ? '6 4' : d.kind === 'cycle_semantic' ? '3 5' : null
+      )
       .attr('marker-end', (d) => `url(#arrow-${d.kind})`)
       .transition()
       .duration(dur)
@@ -310,6 +332,16 @@ function createListView(container, options = {}) {
       .attr('rx', 7)
       .attr('stroke-width', 2)
       .attr('filter', 'drop-shadow(3px 4px 6px rgba(0,0,0,0.35))');
+    // Gloss overlay: a fixed top-highlight sheen painted over the (recolored)
+    // box fill, giving nodes subtle depth without touching the state color.
+    nodeEnter
+      .append('rect')
+      .attr('class', 'node-gloss')
+      .attr('width', G.nodeWidth)
+      .attr('height', G.nodeHeight)
+      .attr('rx', 7)
+      .attr('fill', `url(#${nodeGlossId})`)
+      .attr('pointer-events', 'none');
     nodeEnter
       .append('line')
       .attr('class', 'cell-left')
@@ -429,6 +461,18 @@ function createListView(container, options = {}) {
       return orientation;
     },
     fit,
+    zoomBy(factor) {
+      svg.transition().duration(180).call(zoom.scaleBy, factor);
+    },
+    metrics() {
+      const cyclic = scene.edges.some((e) => e.kind === 'cycle');
+      return {
+        nodes: scene.nodes.length,
+        links: scene.edges.length,
+        doubly: !!lastPayload.isDoublyLinked,
+        circular: !!lastPayload.isCircular || cyclic,
+      };
+    },
     orderedNodes() {
       return scene.nodes.map((n) => ({ ...n }));
     },

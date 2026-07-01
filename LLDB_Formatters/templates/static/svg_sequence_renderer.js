@@ -116,6 +116,14 @@ function createSequenceView(container, options = {}) {
     .attr('d', 'M0,0 L10,5 L0,10 z')
     .attr('fill', C.orange);
 
+  // Shared scene chrome (dot-grid backdrop + cell gloss), matching the tree,
+  // graph, and list views so all four canvases read as one product.
+  const defPrefix =
+    typeof uniqueSvgDefPrefix === 'function' ? uniqueSvgDefPrefix('sequence') : 'pretty-lldb-seq';
+  let cellGlossId = `${defPrefix}-node-gloss`;
+  if (typeof installNodeGlossDef === 'function') cellGlossId = installNodeGlossDef(defs, defPrefix);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs, defPrefix);
+
   const root = svg.append('g').attr('class', 'sequence-root');
   const markerLayer = root.append('g').attr('class', 'marker-layer');
   const cellLayer = root.append('g').attr('class', 'cell-layer');
@@ -191,6 +199,16 @@ function createSequenceView(container, options = {}) {
       .attr('rx', 6)
       .attr('stroke-width', 2)
       .attr('stroke-dasharray', (d) => (d.state === 'free' ? '5 4' : null));
+    // Gloss sheen over stored cells only; free (capacity) slots stay flat so the
+    // size-vs-capacity gap reads clearly.
+    cellEnter
+      .append('rect')
+      .attr('class', 'seq-gloss')
+      .attr('width', G.cellWidth)
+      .attr('height', G.cellHeight)
+      .attr('rx', 6)
+      .attr('fill', `url(#${cellGlossId})`)
+      .attr('pointer-events', 'none');
     cellEnter
       .append('text')
       .attr('class', 'seq-index')
@@ -217,6 +235,7 @@ function createSequenceView(container, options = {}) {
       .attr('transform', (d) => `translate(${d.x},${d.y})`);
     cellAll.select('text.seq-value').text((d) => (d.state === 'free' ? '' : d.value));
     cellAll.select('text.seq-index').text((d) => d.index);
+    cellAll.select('rect.seq-gloss').style('display', (d) => (d.state === 'free' ? 'none' : null));
     cellAll
       .select('title')
       .text((d) =>
@@ -284,6 +303,14 @@ function createSequenceView(container, options = {}) {
       draw(true);
     },
     fit,
+    zoomBy(factor) {
+      svg.transition().duration(180).call(zoom.scaleBy, factor);
+    },
+    metrics() {
+      const capacity = scene.cells.length;
+      const size = scene.cells.filter((c) => c.state === 'filled').length;
+      return { size, capacity, load: capacity ? size / capacity : 0 };
+    },
     orderedCells() {
       return scene.cells.filter((c) => c.state === 'filled').map((c) => ({ ...c }));
     },
