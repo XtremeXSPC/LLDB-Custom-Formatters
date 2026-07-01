@@ -28,6 +28,7 @@ from LLDB_Formatters.core.extraction import (
     extract_linear_structure,
 )
 from LLDB_Formatters.plugins.api import register_plugin, register_structure_extractor
+from LLDB_Formatters.rendering import web_visualizer as web_visualizer_module
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.rendering.web_visualizer import (
     HtmlGenerationError,
@@ -393,6 +394,24 @@ class TestWebVisualizer(unittest.TestCase):
             r"unreplaced placeholders: __TYPE_INFO_HTML__",
         ):
             _generate_html("tree_visualizer_svg.html", {"__TREE_PAYLOAD__": "[]"})
+
+    def test_template_loading_uses_mtime_cache(self):
+        """Ensure visualizer templates are cached between render passes."""
+
+        web_visualizer_module._TEMPLATE_FILE_CACHE.clear()
+        try:
+            with patch("builtins.open", wraps=open) as open_mock:
+                first = web_visualizer_module._load_template_file(
+                    "list_visualizer_svg.html"
+                )
+                second = web_visualizer_module._load_template_file(
+                    "list_visualizer_svg.html"
+                )
+
+            self.assertEqual(first, second)
+            self.assertEqual(open_mock.call_count, 1)
+        finally:
+            web_visualizer_module._TEMPLATE_FILE_CACHE.clear()
 
     def test_generate_list_visualization_html_can_reuse_pre_extracted_data(self):
         """Ensure list HTML generation can reuse a pre-extracted structure."""

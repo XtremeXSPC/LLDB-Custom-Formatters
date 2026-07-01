@@ -245,6 +245,11 @@ function createGraphView(container, options = {}) {
     .attr('height', '100%');
 
   const defs = svg.append('defs');
+  const defPrefix =
+    typeof uniqueSvgDefPrefix === 'function' ? uniqueSvgDefPrefix('graph') : 'pretty-lldb-graph';
+  const arrowId = `${defPrefix}-arrow`;
+  const selectedArrowId = `${defPrefix}-arrow-selected`;
+  let nodeGlossId = `${defPrefix}-node-gloss`;
   // Two arrowheads (default + selected color) sized in user space, so the head
   // never grows when the edge thickens on selection and always matches the edge
   // color. orient keeps it tangent to the curve at the endpoint.
@@ -263,11 +268,11 @@ function createGraphView(container, options = {}) {
       .attr('d', 'M0,0 L10,5 L0,10 z')
       .attr('fill', color);
   }
-  _defArrow('graph-arrow', C.edgeDefault);
-  _defArrow('graph-arrow-sel', C.nodeSelectedBorder || C.purple);
+  _defArrow(arrowId, C.edgeDefault);
+  _defArrow(selectedArrowId, C.nodeSelectedBorder || C.purple);
 
-  if (typeof installNodeGlossDef === 'function') installNodeGlossDef(defs);
-  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs);
+  if (typeof installNodeGlossDef === 'function') nodeGlossId = installNodeGlossDef(defs, defPrefix);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs, defPrefix);
 
   const root = svg.append('g').attr('class', 'graph-root');
   const edgeLayer = root.append('g').attr('class', 'edge-layer');
@@ -321,7 +326,7 @@ function createGraphView(container, options = {}) {
   function _markerUrl(d, isEnd) {
     const present = isEnd ? d.arrowEnd : d.arrowStart;
     if (!present) return null;
-    return _edgeSelected(d) ? 'url(#graph-arrow-sel)' : 'url(#graph-arrow)';
+    return _edgeSelected(d) ? `url(#${selectedArrowId})` : `url(#${arrowId})`;
   }
 
   function draw(animate) {
@@ -366,7 +371,7 @@ function createGraphView(container, options = {}) {
       .append('rect')
       .attr('class', 'node-gloss')
       .attr('rx', 9)
-      .attr('fill', 'url(#node-gloss)')
+      .attr('fill', `url(#${nodeGlossId})`)
       .attr('pointer-events', 'none');
     nodeEnter
       .append('text')

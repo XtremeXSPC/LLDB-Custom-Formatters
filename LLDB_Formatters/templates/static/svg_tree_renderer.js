@@ -63,8 +63,8 @@ function buildTreeModel(payload) {
   const depthById = new Map();
   if (root != null) {
     const queue = [[root, 0]];
-    while (queue.length) {
-      const [id, d] = queue.shift();
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const [id, d] = queue[cursor];
       if (depthById.has(id)) continue;
       depthById.set(id, d);
       for (const child of childrenById.get(id) || []) queue.push([child.id, d + 1]);
@@ -72,13 +72,28 @@ function buildTreeModel(payload) {
   }
 
   const descById = new Map();
-  const countDescendants = (id) => {
-    let total = 0;
-    for (const child of childrenById.get(id) || []) total += 1 + countDescendants(child.id);
-    descById.set(id, total);
-    return total;
-  };
-  if (root != null) countDescendants(root);
+  if (root != null) {
+    const stack = [[root, false]];
+    const entered = new Set();
+    while (stack.length) {
+      const [id, exiting] = stack.pop();
+      if (exiting) {
+        let total = 0;
+        for (const child of childrenById.get(id) || []) {
+          if (depthById.has(child.id)) total += 1 + (descById.get(child.id) || 0);
+        }
+        descById.set(id, total);
+        continue;
+      }
+      if (entered.has(id)) continue;
+      entered.add(id);
+      stack.push([id, true]);
+      const kids = childrenById.get(id) || [];
+      for (let i = kids.length - 1; i >= 0; i -= 1) {
+        if (depthById.has(kids[i].id)) stack.push([kids[i].id, false]);
+      }
+    }
+  }
 
   return { childrenById, parentById, depthById, descById, root, isBinary };
 }
@@ -87,12 +102,17 @@ function buildTreeModel(payload) {
 // themselves visible; their descendants are not).
 function _visibleTreeIds(model, collapsed) {
   const visible = new Set();
-  const walk = (id, hidden) => {
+  const stack = model.root == null ? [] : [[model.root, false]];
+  const seen = new Set();
+  while (stack.length) {
+    const [id, hidden] = stack.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
     if (!hidden) visible.add(id);
     const childHidden = hidden || collapsed.has(id);
-    for (const child of model.childrenById.get(id) || []) walk(child.id, childHidden);
-  };
-  if (model.root != null) walk(model.root, false);
+    const kids = model.childrenById.get(id) || [];
+    for (let i = kids.length - 1; i >= 0; i -= 1) stack.push([kids[i].id, childHidden]);
+  }
   return visible;
 }
 
@@ -105,30 +125,54 @@ function _assignTreeX(model, collapsed) {
   const expanded = (id) => !collapsed.has(id);
 
   if (model.isBinary) {
-    const inorder = (id) => {
+    const stack = model.root == null ? [] : [[model.root, false]];
+    const entered = new Set();
+    while (stack.length) {
+      const [id, visiting] = stack.pop();
       const kids = model.childrenById.get(id) || [];
       const left = kids.find((k) => k.slot === 'left');
       const right = kids.find((k) => k.slot === 'right');
-      if (expanded(id) && left) inorder(left.id);
-      xIndex.set(id, counter++);
-      if (expanded(id) && right) inorder(right.id);
-    };
-    if (model.root != null) inorder(model.root);
+      if (visiting || !expanded(id)) {
+        xIndex.set(id, counter++);
+        continue;
+      }
+      if (entered.has(id)) continue;
+      entered.add(id);
+      if (right) stack.push([right.id, false]);
+      stack.push([id, true]);
+      if (left) stack.push([left.id, false]);
+    }
   } else {
-    const dfs = (id) => {
+    const stack = model.root == null ? [] : [[model.root, false]];
+    const subtreeX = new Map();
+    const entered = new Set();
+    while (stack.length) {
+      const [id, exiting] = stack.pop();
       const kids = model.childrenById.get(id) || [];
+      if (exiting) {
+        let sum = 0;
+        let count = 0;
+        for (const child of kids) {
+          if (!subtreeX.has(child.id)) continue;
+          sum += subtreeX.get(child.id);
+          count += 1;
+        }
+        const mean = count ? sum / count : counter++;
+        xIndex.set(id, mean);
+        subtreeX.set(id, mean);
+        continue;
+      }
       if (!expanded(id) || kids.length === 0) {
         const value = counter++;
         xIndex.set(id, value);
-        return value;
+        subtreeX.set(id, value);
+        continue;
       }
-      let sum = 0;
-      for (const child of kids) sum += dfs(child.id);
-      const mean = sum / kids.length;
-      xIndex.set(id, mean);
-      return mean;
-    };
-    if (model.root != null) dfs(model.root);
+      if (entered.has(id)) continue;
+      entered.add(id);
+      stack.push([id, true]);
+      for (let i = kids.length - 1; i >= 0; i -= 1) stack.push([kids[i].id, false]);
+    }
   }
   return xIndex;
 }
@@ -235,6 +279,11 @@ function createTreeView(container, options = {}) {
     .attr('height', '100%');
 
   const defs = svg.append('defs');
+  const defPrefix =
+    typeof uniqueSvgDefPrefix === 'function' ? uniqueSvgDefPrefix('tree') : 'pretty-lldb-tree';
+  const arrowId = `${defPrefix}-arrow`;
+  const selectedArrowId = `${defPrefix}-arrow-selected`;
+  let nodeGlossId = `${defPrefix}-node-gloss`;
   // Default and selected-color arrowheads sized in user space, so the head keeps
   // a constant size when the edge thickens on selection and matches the edge
   // color instead of staying grey.
@@ -253,11 +302,11 @@ function createTreeView(container, options = {}) {
       .attr('d', 'M0,0 L10,5 L0,10 z')
       .attr('fill', color);
   }
-  _defArrow('tree-arrow', C.edgeDefault);
-  _defArrow('tree-arrow-sel', C.nodeSelectedBorder || C.purple);
+  _defArrow(arrowId, C.edgeDefault);
+  _defArrow(selectedArrowId, C.nodeSelectedBorder || C.purple);
 
-  if (typeof installNodeGlossDef === 'function') installNodeGlossDef(defs);
-  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs);
+  if (typeof installNodeGlossDef === 'function') nodeGlossId = installNodeGlossDef(defs, defPrefix);
+  if (typeof installCanvasBackdrop === 'function') installCanvasBackdrop(svg, defs, defPrefix);
 
   const root = svg.append('g').attr('class', 'tree-root');
   const edgeLayer = root.append('g').attr('class', 'edge-layer');
@@ -307,7 +356,7 @@ function createTreeView(container, options = {}) {
   }
 
   function _edgeMarker(d) {
-    return _edgeSelected(d) ? 'url(#tree-arrow-sel)' : 'url(#tree-arrow)';
+    return _edgeSelected(d) ? `url(#${selectedArrowId})` : `url(#${arrowId})`;
   }
 
   // Override the layout positions of dragged nodes with their pinned coordinates
@@ -390,7 +439,7 @@ function createTreeView(container, options = {}) {
       .append('rect')
       .attr('class', 'node-gloss')
       .attr('rx', 9)
-      .attr('fill', 'url(#node-gloss)')
+      .attr('fill', `url(#${nodeGlossId})`)
       .attr('pointer-events', 'none');
     nodeEnter
       .append('text')

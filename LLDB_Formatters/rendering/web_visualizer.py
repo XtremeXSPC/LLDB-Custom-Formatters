@@ -149,6 +149,20 @@ def _schema_payload_for_visualizer(valobj, extraction):
 # disk on every command invocation. Keying on the modification time keeps edits
 # picked up automatically without restarting the debug session.
 _STATIC_FILE_CACHE = {}
+_TEMPLATE_FILE_CACHE = {}
+
+
+def _load_text_file_cached(cache, full_path):
+    """Load a bundled text file with mtime-based invalidation."""
+
+    mtime = os.stat(full_path).st_mtime_ns
+    cached = cache.get(full_path)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    with open(full_path, "r", encoding="utf-8") as f:
+        content = f.read()
+    cache[full_path] = (mtime, content)
+    return content
 
 
 def _load_static_file(file_path):
@@ -159,17 +173,20 @@ def _load_static_file(file_path):
             os.path.join(_TEMPLATE_ROOT, "static"),
             file_path,
         )
-        mtime = os.stat(full_path).st_mtime_ns
-        cached = _STATIC_FILE_CACHE.get(full_path)
-        if cached is not None and cached[0] == mtime:
-            return cached[1]
-        with open(full_path, "r", encoding="utf-8") as f:
-            content = f.read()
-        _STATIC_FILE_CACHE[full_path] = (mtime, content)
-        return content
+        return _load_text_file_cached(_STATIC_FILE_CACHE, full_path)
     except Exception as e:
         debug_print(f"Failed to load static file {file_path}: {e}")
         return f"/* FAILED TO LOAD {file_path} */"
+
+
+def _load_template_file(template_name):
+    """Load one bundled HTML visualizer template with mtime invalidation."""
+
+    template_path = _resolve_path_under_base(
+        _TEMPLATE_ROOT,
+        template_name,
+    )
+    return _load_text_file_cached(_TEMPLATE_FILE_CACHE, template_path)
 
 
 def _load_shared_css():
@@ -287,12 +304,7 @@ def _generate_html(template_name, template_data):
     template_values["__SHARED_JS__"] = _load_shared_js()
 
     try:
-        template_path = _resolve_path_under_base(
-            _TEMPLATE_ROOT,
-            template_name,
-        )
-        with open(template_path, "r", encoding="utf-8") as f:
-            final_html = f.read()
+        final_html = _load_template_file(template_name)
 
         for placeholder, loader in _BUNDLED_ASSET_LOADERS.items():
             if placeholder in final_html:

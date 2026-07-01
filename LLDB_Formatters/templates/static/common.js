@@ -270,14 +270,23 @@ function rectBorderPoint(node, tx, ty) {
 }
 
 /* =====----- SHARED SVG SCENE CHROME ----------------------------------===== */
+let _svgDefSequence = 0;
+
+function uniqueSvgDefPrefix(viewName) {
+  _svgDefSequence += 1;
+  const safeName = String(viewName || 'view').replace(/[^A-Za-z0-9_-]/g, '-');
+  return `pretty-lldb-${safeName}-${_svgDefSequence}`;
+}
+
 // Install a faint dotted backdrop behind the scene to give the canvas depth and
 // a sense of space, like a professional graph editor. The rect is fixed to the
 // viewport (outside the pan/zoom group) so the texture stays calm while the
 // scene moves. The dot color is a neutral mid-tone that reads on both themes.
-function installCanvasBackdrop(svg, defs) {
+function installCanvasBackdrop(svg, defs, idPrefix = 'pretty-lldb') {
+  const patternId = `${idPrefix}-dot-grid`;
   const pattern = defs
     .append('pattern')
-    .attr('id', 'dot-grid')
+    .attr('id', patternId)
     .attr('width', 24)
     .attr('height', 24)
     .attr('patternUnits', 'userSpaceOnUse');
@@ -295,18 +304,20 @@ function installCanvasBackdrop(svg, defs) {
     .attr('y', 0)
     .attr('width', '100%')
     .attr('height', '100%')
-    .attr('fill', 'url(#dot-grid)')
+    .attr('fill', `url(#${patternId})`)
     .attr('pointer-events', 'none');
+  return patternId;
 }
 
 // Define a state-independent "gloss" gradient: a soft top highlight fading to a
 // faint bottom shade. Painted as an overlay rect on top of the flat state color,
 // it gives every node a subtle 3D sheen regardless of its (changing) fill, so
 // selection/search recoloring still works underneath.
-function installNodeGlossDef(defs) {
+function installNodeGlossDef(defs, idPrefix = 'pretty-lldb') {
+  const gradientId = `${idPrefix}-node-gloss`;
   const gradient = defs
     .append('linearGradient')
-    .attr('id', 'node-gloss')
+    .attr('id', gradientId)
     .attr('x1', 0)
     .attr('y1', 0)
     .attr('x2', 0)
@@ -323,6 +334,7 @@ function installNodeGlossDef(defs) {
       .attr('stop-color', color)
       .attr('stop-opacity', opacity);
   }
+  return gradientId;
 }
 
 /* =====----- LIVE SNAPSHOT UPDATES ------------------------------------===== */
