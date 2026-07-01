@@ -28,7 +28,6 @@ from .array_probe_context import (
     safe_type as _safe_type,
     safe_type_byte_size as _safe_type_byte_size,
     safe_unsigned as _safe_unsigned,
-    safe_value_address as _safe_value_address,
 )
 
 

@@ -10,12 +10,10 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-import importlib
 import unittest
 
 from LLDB_Formatters.commands.diagnostics import format_extraction_report
 from LLDB_Formatters.core import custom_extractors as custom_extractors_module
-from LLDB_Formatters.core import extraction as extraction_module
 from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,

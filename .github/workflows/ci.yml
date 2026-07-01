@@ -33,34 +33,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Compile Python sources
-        run: python -m compileall LLDB_Formatters Pretty_LLDB_AlgoDataStruct benchmarks
+      - name: Install just
+        uses: extractions/setup-just@v2
 
-      - name: Run pure-Python unit suite
-        run: >
-          python -m unittest -q
-          LLDB_Formatters.tests.test_command_ux
-          LLDB_Formatters.tests.test_diagnostics
-          LLDB_Formatters.tests.test_extraction
-          LLDB_Formatters.tests.test_graph_formatters
-          LLDB_Formatters.tests.test_helpers
-          LLDB_Formatters.tests.test_linear_formatters
-          LLDB_Formatters.tests.test_linear_strategy
-          LLDB_Formatters.tests.test_plugin_api
-          LLDB_Formatters.tests.test_plugin_loader
-          LLDB_Formatters.tests.test_pointers
-          LLDB_Formatters.tests.test_probes
-          LLDB_Formatters.tests.test_renderers
-          LLDB_Formatters.tests.test_runtime
-          LLDB_Formatters.tests.test_schema_adapters
-          LLDB_Formatters.tests.test_schema_export
-          LLDB_Formatters.tests.test_schema_renderers
-          LLDB_Formatters.tests.test_summary_semantics
-          LLDB_Formatters.tests.test_synthetic_providers
-          LLDB_Formatters.tests.test_tree_strategies
-          LLDB_Formatters.tests.test_traversal
-          LLDB_Formatters.tests.test_value_rendering
-          LLDB_Formatters.tests.test_web_visualizer
+      - name: Install Python tooling
+        run: python -m pip install ruff==0.15.20
+
+      - name: Static checks and unit suite
+        run: just ci
 
   lldb-integration:
     name: LLDB Integration (macOS canonical)
@@ -75,18 +55,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install just
+        uses: extractions/setup-just@v2
+
       - name: Compile Python sources
-        run: python -m compileall LLDB_Formatters Pretty_LLDB_AlgoDataStruct benchmarks
+        run: just compile
 
       - name: Run LLDB integration suite
-        run: python -m unittest -q LLDB_Formatters.tests.test_lldb_integration
+        run: just test-int
 
       - name: Capture benchmark smoke baseline
-        run: >
-          python benchmarks/benchmark_suite.py
-          --iterations 1
-          --list-size 2000
-          --tree-depth 128
-          --graph-nodes 200
-          --graph-degree 8
-          --tree-max-depth 128
+        run: just bench

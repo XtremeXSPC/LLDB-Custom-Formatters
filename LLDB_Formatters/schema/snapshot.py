@@ -15,14 +15,14 @@ Version: 0.5.0.dev0
 from dataclasses import dataclass
 from typing import Any
 
-from .contract import SchemaValidationError, validate_schema_payload
-from .export import serialize_extracted_structure
 from ..core.structure_models import (
     ExtractionType,
     StructureModel,
     extract_structure_model,
     model_kind_for_extraction,
 )
+from .contract import SchemaValidationError, validate_schema_payload
+from .export import serialize_extracted_structure
 
 
 class SchemaSnapshotError(ValueError):
@@ -107,7 +107,10 @@ class SchemaSnapshotResult:
 
         if self.snapshot is not None:
             return self.snapshot
-        raise self.error
+        error = self.error
+        if error is None:
+            raise ValueError("SchemaSnapshotResult is missing an error.")
+        raise error
 
     def as_payload(self):
         """Return a stable JSON-compatible result envelope for editor bridges."""

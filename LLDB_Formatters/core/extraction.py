@@ -16,20 +16,19 @@ from typing import Dict, List, Optional
 
 from .abi_layouts import iter_container_values
 from .custom_extractors import (
-    CUSTOM_STRUCTURE_EXTRACTORS,
-    StructureExtractorRegistration,
+    CUSTOM_STRUCTURE_EXTRACTORS as CUSTOM_STRUCTURE_EXTRACTORS,
+    StructureExtractorRegistration as StructureExtractorRegistration,
     annotate_custom_extraction,
     custom_name_from_kind,
     custom_structure_kind,
     find_custom_structure_extractor,
     invoke_custom_structure_extractor,
-    iter_custom_structure_extractors as _iter_custom_structure_extractors,
+    iter_custom_structure_extractors,
     match_custom_structure_extractor,
-    register_structure_extractor,
+    register_structure_extractor as register_structure_extractor,
 )
 from .helpers import (
     _safe_get_node_from_pointer,
-    debug_print,
     g_config,
     get_nonsynthetic_value,
     get_raw_pointer,
@@ -50,19 +49,19 @@ from .traversal import BoundedTraversal
 from .extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
-    ExtractedMatrixStructure,
-    ExtractedTableStructure,
+    ExtractedMatrixStructure as ExtractedMatrixStructure,
+    ExtractedTableStructure as ExtractedTableStructure,
     ExtractedTreeStructure,
     ExtractionDiagnostics,
-    ExtractionNote,
-    ExtractionWarning,
-    FieldResolution,
+    ExtractionNote as ExtractionNote,
+    ExtractionWarning as ExtractionWarning,
+    FieldResolution as FieldResolution,
     GraphEdge,
     GraphNode,
     LinearNode,
-    MatrixCell,
-    TableBucket,
-    TableEntry,
+    MatrixCell as MatrixCell,
+    TableBucket as TableBucket,
+    TableEntry as TableEntry,
     TreeEdge,
     TreeNode,
 )
@@ -72,6 +71,7 @@ _custom_structure_kind = custom_structure_kind
 _custom_name_from_kind = custom_name_from_kind
 _find_custom_structure_extractor = find_custom_structure_extractor
 _invoke_custom_structure_extractor = invoke_custom_structure_extractor
+_iter_custom_structure_extractors = iter_custom_structure_extractors
 _match_custom_structure_extractor = match_custom_structure_extractor
 _annotate_custom_extraction = annotate_custom_extraction
 

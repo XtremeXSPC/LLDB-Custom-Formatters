@@ -27,39 +27,37 @@ from ..core.extraction_models import (
     ExtractedTreeStructure,
 )
 from ..core.helpers import debug_print, g_config
+from . import live_refresh
+from .assets import _STATIC_FILE_CACHE as _STATIC_FILE_CACHE
+from .assets import _TEMPLATE_FILE_CACHE as _TEMPLATE_FILE_CACHE
+from .assets import _load_static_file as _load_static_file
+from .assets import _load_template_file as _load_template_file
+from .assets import _resolve_path_under_base as _resolve_path_under_base
 from .options import (
     create_tree_traversal_strategy,
     parse_graph_render_mode,
 )
-from .webview_session import get_webview_session
-from . import live_refresh
-from .assets import (
-    _STATIC_FILE_CACHE,
-    _TEMPLATE_FILE_CACHE,
-    _load_static_file,
-    _load_template_file,
-    _resolve_path_under_base,
-)
 from .render_bundles import (
     HtmlGenerationError,
-    RenderBundle,
     _compute_graph_render,
     _compute_list_render,
     _compute_sequence_render,
     _compute_tree_render,
     _extract_visualization_structure,
-    _generate_html,
-    generate_graph_visualization_html,
-    generate_list_visualization_html,
-    generate_sequence_visualization_html,
-    generate_tree_visualization_html,
 )
+from .render_bundles import RenderBundle as RenderBundle
+from .render_bundles import _generate_html as _generate_html
+from .render_bundles import generate_graph_visualization_html as generate_graph_visualization_html
+from .render_bundles import generate_list_visualization_html as generate_list_visualization_html
+from .render_bundles import (
+    generate_sequence_visualization_html as generate_sequence_visualization_html,
+)
+from .render_bundles import generate_tree_visualization_html as generate_tree_visualization_html
+from .webview_session import get_webview_session
 
-
-# ----------------------------------------------------------------------- #
-# SECTION 3: CUSTOM LLDB COMMANDS
+# =====----- CUSTOM LLDB COMMANDS ---------------------------------------===== #
 # These functions are registered in __init__.py and are callable from LLDB.
-# ----------------------------------------------------------------------- #
+# ---------------------------------------------------------------------------- #
 
 
 def _display_html_content(html_content, var_name, result):
@@ -85,9 +83,7 @@ def _display_html_content(html_content, var_name, result):
     if display_html:
         try:
             display_html(html_content)
-            result.AppendMessage(
-                f"Displayed interactive visualizer for '{var_name}' in a new tab."
-            )
+            result.AppendMessage(f"Displayed interactive visualizer for '{var_name}' in a new tab.")
             return
         except Exception as e:
             debug_print(f"Failed to use CodeLLDB display_html: {e}")
@@ -95,15 +91,11 @@ def _display_html_content(html_content, var_name, result):
     # Fallback for standard terminals
     result.AppendMessage("CodeLLDB API not found. Falling back to a web browser.")
     try:
-        with tempfile.NamedTemporaryFile(
-            "w", delete=False, suffix=".html", encoding="utf-8"
-        ) as f:
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".html", encoding="utf-8") as f:
             f.write(html_content)
             output_filename = f.name
         webbrowser.open(f"file://{os.path.realpath(output_filename)}")
-        result.AppendMessage(
-            f"Successfully exported visualizer to '{output_filename}'."
-        )
+        result.AppendMessage(f"Successfully exported visualizer to '{output_filename}'.")
     except Exception as e:
         result.SetError(f"Failed to create or open the HTML file: {e}")
 
@@ -139,13 +131,9 @@ def _present_render_bundle(view_key, bundle, var_name, result):
     was_open = session.is_open
     if session.show_or_update(bundle.html, message=bundle.message):
         if was_open:
-            result.AppendMessage(
-                f"Refreshed {view_key} visualizer for '{var_name}' in place."
-            )
+            result.AppendMessage(f"Refreshed {view_key} visualizer for '{var_name}' in place.")
         else:
-            result.AppendMessage(
-                f"Opened {view_key} visualizer for '{var_name}' in a new tab."
-            )
+            result.AppendMessage(f"Opened {view_key} visualizer for '{var_name}' in a new tab.")
         return session
 
     _display_html_content(bundle.html, var_name, result)
@@ -290,9 +278,7 @@ def export_tree_web_command(debugger, command, result, internal_dict):
             "tree",
             var_name,
             session,
-            lambda fresh: _compute_tree_render(
-                fresh, traversal_name=resolved_traversal_name
-            ),
+            lambda fresh: _compute_tree_render(fresh, traversal_name=resolved_traversal_name),
         )
 
 

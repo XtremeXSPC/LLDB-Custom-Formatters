@@ -14,7 +14,10 @@ from LLDB_Formatters.core.extraction import (
     extract_tree_structure,
 )
 from LLDB_Formatters.formatters.graph import GraphProvider
-from LLDB_Formatters.formatters.linear import LinearProvider, linear_container_summary_provider
+from LLDB_Formatters.formatters.linear import (
+    LinearProvider,
+    linear_container_summary_provider,
+)
 from LLDB_Formatters.rendering.renderers import (
     build_graph_renderer_payload,
     build_list_renderer_payload,
@@ -22,7 +25,7 @@ from LLDB_Formatters.rendering.renderers import (
     render_graph_dot,
     render_tree_dot,
 )
-from LLDB_Formatters.tests.mock_lldb import MockSBValue, MockSBValueContainer
+from LLDB_Formatters.tests.support.mock_lldb import MockSBValue, MockSBValueContainer
 from LLDB_Formatters.formatters.tree import TreeProvider, tree_summary_provider
 from LLDB_Formatters.rendering.web_visualizer import (
     generate_graph_visualization_html,
@@ -89,7 +92,10 @@ def make_dense_graph_fixture(node_count, degree):
     nodes = []
     for index in range(node_count):
         node = MockSBValue(
-            children={"value": MockSBValue(index), "neighbors": MockSBValueContainer([])},
+            children={
+                "value": MockSBValue(index),
+                "neighbors": MockSBValueContainer([]),
+            },
             name=f"node_{index}",
             address=0x9000 + (index * 0x10),
             type_name="MyGraphNode<int>",
@@ -201,7 +207,9 @@ def run_tree_benchmarks(tree_depth, iterations):
         ),
         benchmark_case(
             "tree web html",
-            lambda: generate_tree_visualization_html(fixture, traversal_name="preorder"),
+            lambda: generate_tree_visualization_html(
+                fixture, traversal_name="preorder"
+            ),
             iterations,
         ),
         benchmark_case(
@@ -264,13 +272,17 @@ def parse_args():
     parser.add_argument("--graph-nodes", type=int, default=400)
     parser.add_argument("--graph-degree", type=int, default=12)
     parser.add_argument("--iterations", type=int, default=7)
-    parser.add_argument("--summary-max-items", type=int, default=g_config.summary_max_items)
+    parser.add_argument(
+        "--summary-max-items", type=int, default=g_config.summary_max_items
+    )
     parser.add_argument(
         "--synthetic-max-children",
         type=int,
         default=g_config.synthetic_max_children,
     )
-    parser.add_argument("--graph-max-neighbors", type=int, default=g_config.graph_max_neighbors)
+    parser.add_argument(
+        "--graph-max-neighbors", type=int, default=g_config.graph_max_neighbors
+    )
     parser.add_argument("--tree-max-depth", type=int, default=g_config.tree_max_depth)
     return parser.parse_args()
 

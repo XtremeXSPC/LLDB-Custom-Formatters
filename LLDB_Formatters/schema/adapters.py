@@ -19,14 +19,9 @@ from ..core.abi_layouts import iter_container_values
 from ..core.helpers import get_child_member_by_names
 from ..core.pointers import get_raw_pointer
 from .adapter_resolution import (
-    _AdapterResolutionContext,
     _empty_adapter_match,
-    _resolve_child_or_field,
-    _resolve_type_field,
     _select_node_adapter,
-    _select_type_adapter,
     _select_value_adapter,
-    _type_name_matches,
 )
 
 COMMON_VALUE_FIELDS = (

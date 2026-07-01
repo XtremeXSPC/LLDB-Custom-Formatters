@@ -11,7 +11,6 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-import importlib
 import unittest
 
 from LLDB_Formatters.core.extraction import (
