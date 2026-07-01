@@ -40,6 +40,7 @@ from LLDB_Formatters.plugins.api import (
     ExtractedTableStructure as PluginAPIExtractedTableStructure,
     MatrixCell as PluginAPIMatrixCell,
     PRODUCER as PLUGIN_API_PRODUCER,
+    PluginMetadata,
     SCHEMA_VERSION as PLUGIN_API_SCHEMA_VERSION,
     SUPPORTED_SCHEMA_VERSIONS as PLUGIN_API_SUPPORTED_SCHEMA_VERSIONS,
     SUPPORTED_STRUCTURE_KINDS as PLUGIN_API_SUPPORTED_STRUCTURE_KINDS,
@@ -76,6 +77,7 @@ from LLDB_Formatters.plugins.api import (
     structure_summary_provider,
     validate_schema_payload as plugin_api_validate_schema_payload,
 )
+import LLDB_Formatters.plugin_api as compatibility_plugin_api
 from LLDB_Formatters.plugins.registry import COMMAND_REGISTRY, FORMATTER_REGISTRY
 from LLDB_Formatters.tests.support.fixtures import fake_plugin
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
@@ -518,6 +520,17 @@ class TestPluginAPI(unittest.TestCase):
         self.assertIs(PluginAPITableEntry, TableEntry)
         self.assertIs(PluginAPIExtractedMatrixStructure, ExtractedMatrixStructure)
         self.assertIs(PluginAPIMatrixCell, MatrixCell)
+
+    def test_documented_plugin_api_path_remains_compatible(self):
+        """Ensure the documented root plugin_api module remains stable."""
+
+        self.assertIs(compatibility_plugin_api.PluginMetadata, PluginMetadata)
+        self.assertIs(compatibility_plugin_api.ExtractedLinearStructure, ExtractedLinearStructure)
+        self.assertIs(
+            compatibility_plugin_api.register_structure_extractor,
+            register_structure_extractor,
+        )
+        self.assertIn("register_structure_extractor", compatibility_plugin_api.__all__)
 
     def test_plugin_api_exports_schema_snapshot_bridge(self):
         """Ensure plugins can import the extension-facing snapshot bridge."""
