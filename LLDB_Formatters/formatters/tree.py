@@ -26,15 +26,17 @@ from ..commands.helpers import (
 from ..core.extraction import extract_tree_structure
 from ..core.extraction_models import ExtractedTreeStructure
 from ..core.helpers import (
-    SUMMARY_CYCLE_MARKER,
-    SUMMARY_TRUNCATION_MARKER,
     Colors,
     _safe_get_node_from_pointer,
     debug_print,
     g_config,
     get_raw_pointer,
-    get_value_summary,
     should_use_colors,
+)
+from ..core.value_rendering import (
+    SUMMARY_CYCLE_MARKER,
+    SUMMARY_TRUNCATION_MARKER,
+    get_value_summary,
 )
 from ..core.model_traversal import (
     extracted_tree_child_addresses,

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 from ..core.abi_layouts import iter_container_values
-from ..core.helpers import get_child_member_by_names
+from ..core.child_lookup import get_child_member_by_names
 from ..core.pointers import get_raw_pointer
 from .adapter_resolution import (
     _empty_adapter_match,

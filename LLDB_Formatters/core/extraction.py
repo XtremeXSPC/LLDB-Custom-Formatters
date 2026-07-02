@@ -12,9 +12,10 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from .abi_layouts import iter_container_values
+from .child_lookup import iter_visible_children
 from .custom_extractors import (
     CUSTOM_STRUCTURE_EXTRACTORS as CUSTOM_STRUCTURE_EXTRACTORS,
     StructureExtractorRegistration as StructureExtractorRegistration,
@@ -30,11 +31,9 @@ from .custom_extractors import (
 from .helpers import (
     _safe_get_node_from_pointer,
     g_config,
-    get_nonsynthetic_value,
     get_raw_pointer,
-    get_value_summary,
-    type_has_field,
 )
+from .value_rendering import get_value_summary
 from ..schema.adapters import (
     get_resolved_child,
     get_tree_children,
@@ -76,81 +75,6 @@ _match_custom_structure_extractor = match_custom_structure_extractor
 _annotate_custom_extraction = annotate_custom_extraction
 
 
-def _resolve_child_field(value, role: str, candidates: List[str], diagnostics):
-    """Resolve one child field by candidate names and record the diagnostic result."""
-
-    matched_name = None
-    matched_child = None
-
-    base_value = get_nonsynthetic_value(value)
-    if base_value and base_value.IsValid():
-        for candidate in candidates:
-            child = base_value.GetChildMemberWithName(candidate)
-            if child and child.IsValid():
-                matched_name = candidate
-                matched_child = child
-                break
-
-    diagnostics.record_resolution(role, candidates, matched_name)
-    return matched_name, matched_child
-
-
-def _resolve_type_field_name(type_obj, role: str, candidates: List[str], diagnostics):
-    """Resolve one field name directly from type metadata and record the outcome."""
-
-    matched_name = None
-
-    if type_obj:
-        for candidate in candidates:
-            if type_has_field(type_obj, candidate):
-                matched_name = candidate
-                break
-
-    diagnostics.record_resolution(role, candidates, matched_name)
-    return matched_name
-
-
-def _resolve_existing_child_name(value, role: str, candidates: List[str], diagnostics):
-    """Resolve the first existing child name from a candidate list."""
-
-    matched_name = None
-
-    base_value = get_nonsynthetic_value(value)
-    if base_value and base_value.IsValid():
-        for candidate in candidates:
-            child = base_value.GetChildMemberWithName(candidate)
-            if child and child.IsValid():
-                matched_name = candidate
-                break
-
-    diagnostics.record_resolution(role, candidates, matched_name)
-    return matched_name
-
-
-def _safe_num_children(value) -> int:
-    """Return the number of visible children for a value with a safe fallback."""
-
-    base_value = get_nonsynthetic_value(value)
-    if not base_value or not base_value.IsValid():
-        return 0
-    try:
-        return base_value.GetNumChildren()
-    except Exception:
-        return 0
-
-
-def _safe_child_at_index(value, index):
-    """Return one visible child without filtering invalid entries ahead of extraction."""
-
-    base_value = get_nonsynthetic_value(value)
-    if not base_value or not base_value.IsValid():
-        return None
-    try:
-        return base_value.GetChildAtIndex(index)
-    except Exception:
-        return None
-
-
 def _iter_container_entries_for_extraction(value):
     """
     Return container entries while preserving invalid children when LLDB exposes them.
@@ -172,12 +96,7 @@ def _iter_container_entries_for_extraction(value):
     if "vector<" in type_name:
         return []
 
-    raw_entries = []
-    for index in range(_safe_num_children(value)):
-        child = _safe_child_at_index(value, index)
-        if child is not None:
-            raw_entries.append(child)
-    return raw_entries
+    return iter_visible_children(value, include_invalid=True)
 
 
 def _detect_builtin_structure_kind(valobj) -> Optional[str]:

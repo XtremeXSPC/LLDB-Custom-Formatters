@@ -23,13 +23,8 @@ try:
 except ImportError:
     pass
 
-from .helpers import (
-    SUMMARY_CYCLE_MARKER,
-    _safe_get_node_from_pointer,
-    g_config,
-    get_raw_pointer,
-    get_value_summary,
-)
+from .helpers import _safe_get_node_from_pointer, g_config, get_raw_pointer
+from .value_rendering import SUMMARY_CYCLE_MARKER, get_value_summary
 from ..rendering.renderers import _escape_dot_label
 from ..schema.adapters import (
     get_resolved_child,

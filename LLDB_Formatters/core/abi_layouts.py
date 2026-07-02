@@ -14,7 +14,11 @@ Version: 0.5.0.dev0
 from dataclasses import dataclass
 from typing import Optional
 
-from .helpers import _find_descendant_child_by_names, get_child_member_by_names
+from .child_lookup import (
+    find_descendant_child_by_names,
+    get_child_member_by_names,
+    iter_visible_children,
+)
 from .pointers import get_raw_pointer
 
 
@@ -46,36 +50,6 @@ def _looks_like_vector_type(value) -> bool:
     return "vector<" in _safe_type_name(value).lower()
 
 
-def _safe_num_children(value) -> int:
-    """Return the visible child count for a value, or zero on LLDB failure."""
-
-    if not value or not value.IsValid():
-        return 0
-
-    try:
-        return value.GetNumChildren()
-    except Exception:
-        return 0
-
-
-def _iter_visible_children(value, max_items=None):
-    """Return the visible child values LLDB exposes directly on `value`."""
-
-    child_count = _safe_num_children(value)
-    if max_items is not None:
-        child_count = min(child_count, max_items)
-
-    children = []
-    for index in range(child_count):
-        try:
-            child = value.GetChildAtIndex(index)
-        except Exception:
-            child = None
-        if child and child.IsValid():
-            children.append(child)
-    return children
-
-
 def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
     """Resolve vector storage pointers for common libc++ and libstdc++ layouts."""
 
@@ -83,9 +57,11 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
     end_ptr = get_child_member_by_names(valobj, ["__end_", "__end"])
     end_cap_ptr = get_child_member_by_names(valobj, ["__end_cap_", "__end_cap"])
     if not begin_ptr or not end_ptr:
-        begin_ptr = _find_descendant_child_by_names(valobj, ["__begin_", "__begin"])
-        end_ptr = _find_descendant_child_by_names(valobj, ["__end_", "__end"])
-        end_cap_ptr = _find_descendant_child_by_names(valobj, ["__end_cap_", "__end_cap"])
+        begin_ptr = find_descendant_child_by_names(valobj, ["__begin_", "__begin"])
+        end_ptr = find_descendant_child_by_names(valobj, ["__end_", "__end"])
+        end_cap_ptr = find_descendant_child_by_names(
+            valobj, ["__end_cap_", "__end_cap"]
+        )
     if begin_ptr and end_ptr:
         return VectorStorageLayout(
             abi_family="libcxx",
@@ -96,7 +72,7 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
 
     impl = get_child_member_by_names(valobj, ["_M_impl"])
     if not impl:
-        impl = _find_descendant_child_by_names(valobj, ["_M_impl"])
+        impl = find_descendant_child_by_names(valobj, ["_M_impl"])
     if impl and impl.IsValid():
         begin_ptr = get_child_member_by_names(impl, ["_M_start"])
         end_ptr = get_child_member_by_names(impl, ["_M_finish"])
@@ -113,9 +89,9 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
     end_ptr = get_child_member_by_names(valobj, ["_M_finish"])
     end_cap_ptr = get_child_member_by_names(valobj, ["_M_end_of_storage"])
     if not begin_ptr or not end_ptr:
-        begin_ptr = _find_descendant_child_by_names(valobj, ["_M_start"])
-        end_ptr = _find_descendant_child_by_names(valobj, ["_M_finish"])
-        end_cap_ptr = _find_descendant_child_by_names(valobj, ["_M_end_of_storage"])
+        begin_ptr = find_descendant_child_by_names(valobj, ["_M_start"])
+        end_ptr = find_descendant_child_by_names(valobj, ["_M_finish"])
+        end_cap_ptr = find_descendant_child_by_names(valobj, ["_M_end_of_storage"])
     return VectorStorageLayout(
         abi_family="unknown",
         begin_ptr=begin_ptr,
@@ -186,4 +162,4 @@ def iter_container_values(valobj, max_items=None):
         vector_values = iter_vector_storage_values(valobj, max_items=max_items)
         if vector_values is not None:
             return vector_values
-    return _iter_visible_children(valobj, max_items=max_items)
+    return iter_visible_children(valobj, max_items=max_items)

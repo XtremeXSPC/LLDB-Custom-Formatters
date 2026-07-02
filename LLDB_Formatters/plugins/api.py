@@ -33,8 +33,9 @@ from ..core.extraction_models import (
     TreeEdge,
     TreeNode,
 )
-from ..core.helpers import debug_print, g_config, get_child_member_by_names, get_value_summary
+from ..core.helpers import debug_print, g_config, get_child_member_by_names
 from ..core.pointers import dereference_pointer_like, get_raw_pointer
+from ..core.value_rendering import get_value_summary
 from .registry import (
     register_command_binding,
     register_summary_binding,

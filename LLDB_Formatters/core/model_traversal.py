@@ -11,7 +11,8 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from .helpers import SUMMARY_CYCLE_MARKER, g_config
+from .helpers import g_config
+from .value_rendering import SUMMARY_CYCLE_MARKER
 
 
 def extracted_tree_child_addresses(node):

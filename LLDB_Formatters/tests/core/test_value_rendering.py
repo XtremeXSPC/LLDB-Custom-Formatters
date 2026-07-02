@@ -14,7 +14,7 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.core.helpers import get_value_summary
+from LLDB_Formatters.core.value_rendering import get_value_summary
 from LLDB_Formatters.formatters.linear import linear_container_summary_provider
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
@@ -84,6 +84,56 @@ class TestValueRendering(unittest.TestCase):
         )
 
         self.assertEqual(get_value_summary(tuple_value), "(1, 2)")
+
+    def test_user_aggregate_fallback_renders_visible_fields(self):
+        """Ensure struct payloads without scalar summaries remain inspectable."""
+
+        person = MockSBValue(
+            children={
+                "name": MockSBValue("Alice", name="name", type_name="std::string"),
+                "age": MockSBValue(30, name="age", type_name="int"),
+            },
+            name="data",
+            type_name="Person",
+        )
+
+        self.assertEqual(get_value_summary(person), "{name: Alice, age: 30}")
+
+    def test_user_aggregate_fallback_renders_nested_fields(self):
+        """Ensure aggregate rendering handles structs containing structs."""
+
+        address = MockSBValue(
+            children={
+                "city": MockSBValue("Rome", name="city", type_name="std::string"),
+                "zip": MockSBValue(10100, name="zip", type_name="int"),
+            },
+            name="address",
+            type_name="Address",
+        )
+        person = MockSBValue(
+            children={
+                "name": MockSBValue("Bob", name="name", type_name="std::string"),
+                "address": address,
+            },
+            name="person",
+            type_name="Person",
+        )
+
+        self.assertEqual(
+            get_value_summary(person),
+            "{name: Bob, address: {city: Rome, zip: 10100}}",
+        )
+
+    def test_user_aggregate_fallback_skips_standard_library_internals(self):
+        """Ensure STL internals still require a real summary or scalar value."""
+
+        vector = MockSBValue(
+            children={"_M_impl": MockSBValue(name="_M_impl")},
+            name="items",
+            type_name="std::vector<int>",
+        )
+
+        self.assertIn("unavailable", get_value_summary(vector))
 
     def test_linear_summary_renders_pair_payloads(self):
         """Ensure linear summaries render pair payloads using fallback formatting."""

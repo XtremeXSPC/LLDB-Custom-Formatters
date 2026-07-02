@@ -22,14 +22,13 @@ from ..commands.helpers import (
 from ..core.extraction import extract_graph_structure
 from ..core.extraction_models import ExtractedGraphStructure
 from ..core.helpers import (
-    SUMMARY_TRUNCATION_MARKER,
     Colors,
     _safe_get_node_from_pointer,
     debug_print,
     g_config,
-    get_value_summary,
     should_use_colors,
 )
+from ..core.value_rendering import SUMMARY_TRUNCATION_MARKER, get_value_summary
 from ..plugins.registry import register_summary, register_synthetic
 from ..rendering.renderers import render_graph_dot
 from ..schema.adapters import (

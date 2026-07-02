@@ -15,15 +15,17 @@ Version: 0.5.0.dev0
 from ..core.abi_layouts import resolve_vector_storage_layout
 from ..core.extraction import extract_linear_structure
 from ..core.helpers import (
-    SUMMARY_CYCLE_MARKER,
-    SUMMARY_TRUNCATION_MARKER,
     Colors,
     _safe_get_node_from_pointer,
     debug_print,
     g_config,
     get_raw_pointer,
-    get_value_summary,
     should_use_colors,
+)
+from ..core.value_rendering import (
+    SUMMARY_CYCLE_MARKER,
+    SUMMARY_TRUNCATION_MARKER,
+    get_value_summary,
 )
 from ..plugins.registry import register_summary, register_synthetic
 from ..schema.adapters import (
