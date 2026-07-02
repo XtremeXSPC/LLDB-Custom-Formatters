@@ -12,7 +12,6 @@ Version: 0.5.0.dev0
 # ============================================================================ #
 
 import json
-from typing import Optional
 
 from ..core.extraction_models import (
     ExtractedGraphStructure,
@@ -20,110 +19,21 @@ from ..core.extraction_models import (
     ExtractedMatrixStructure,
     ExtractedTableStructure,
     ExtractedTreeStructure,
-    ExtractionDiagnostics,
 )
 from .contract import (
     PRODUCER,
     SCHEMA_VERSION,
     address_string,
-    schema_capabilities,
-    schema_identity_payload,
     schema_node_id,
     schema_node_identity_payload,
 )
-
-
-def _diagnostics_payload(diagnostics: Optional[ExtractionDiagnostics]):
-    """Serialize extraction diagnostics into JSON-compatible records."""
-
-    if diagnostics is None:
-        return {
-            "structure_kind": None,
-            "field_resolutions": [],
-            "warnings": [],
-            "notes": [],
-        }
-
-    return {
-        "structure_kind": diagnostics.structure_kind,
-        "field_resolutions": [
-            {
-                "role": resolution.role,
-                "candidates": list(resolution.candidates),
-                "matched": resolution.matched,
-            }
-            for resolution in diagnostics.field_resolutions
-        ],
-        "warnings": [
-            {
-                "code": warning.code,
-                "message": warning.message,
-            }
-            for warning in diagnostics.warnings
-        ],
-        "notes": [
-            {
-                "code": note.code,
-                "message": note.message,
-                "metadata": dict(getattr(note, "metadata", {})),
-            }
-            for note in diagnostics.notes
-        ],
-    }
-
-
-def _base_payload(structure_kind, extraction, *, type_name=None, variable_name=None):
-    """Build the common schema envelope shared by all current model families."""
-
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "producer": PRODUCER,
-        "plugin": None,
-        "structure_kind": structure_kind,
-        "type_name": type_name,
-        "display_name": variable_name,
-        "identity": schema_identity_payload(
-            structure_kind,
-            type_name=type_name,
-            display_name=variable_name,
-        ),
-        "capabilities": schema_capabilities(structure_kind),
-        "support_level": "json",
-        "confidence": "exact",
-        "limits": {
-            "truncated": bool(getattr(extraction, "truncated", False)),
-        },
-        "diagnostics": _diagnostics_payload(getattr(extraction, "diagnostics", None)),
-        "metadata": {},
-        "views": [],
-    }
-
-
-def _annotate_plugin(payload):
-    """Populate the source plugin field from diagnostics when available."""
-
-    for note in payload["diagnostics"]["notes"]:
-        if note["code"] not in {"plugin_extractor", "plugin_adapter"}:
-            continue
-        metadata = note.get("metadata") or {}
-        source_plugin = metadata.get("source_plugin") or metadata.get("plugin")
-        if source_plugin:
-            payload["plugin"] = str(source_plugin)
-            return payload
-
-        # Compatibility for pre-metadata diagnostics created outside the core.
-        message = note["message"]
-        marker = "from plugin '"
-        if marker in message:
-            payload["plugin"] = message.split(marker, 1)[1].split("'", 1)[0]
-        return payload
-    return payload
+from .export_envelope import annotate_plugin, base_payload
 
 
 def serialize_linear_structure(extraction, *, type_name=None, variable_name=None):
     """Serialize an extracted linear structure into the versioned schema."""
 
-    payload = _base_payload(
+    payload = base_payload(
         "linear",
         extraction,
         type_name=type_name,
@@ -209,7 +119,7 @@ def serialize_linear_structure(extraction, *, type_name=None, variable_name=None
         )
         if external is not None
     ]
-    return _annotate_plugin(payload)
+    return annotate_plugin(payload)
 
 
 def _linear_external(label, address):
@@ -228,7 +138,7 @@ def _linear_external(label, address):
 def serialize_tree_structure(extraction, *, type_name=None, variable_name=None):
     """Serialize an extracted tree structure into the versioned schema."""
 
-    payload = _base_payload(
+    payload = base_payload(
         "tree",
         extraction,
         type_name=type_name,
@@ -276,13 +186,13 @@ def serialize_tree_structure(extraction, *, type_name=None, variable_name=None):
         }
         for edge in extraction.edges
     ]
-    return _annotate_plugin(payload)
+    return annotate_plugin(payload)
 
 
 def serialize_graph_structure(extraction, *, type_name=None, variable_name=None):
     """Serialize an extracted graph structure into the versioned schema."""
 
-    payload = _base_payload(
+    payload = base_payload(
         "graph",
         extraction,
         type_name=type_name,
@@ -325,7 +235,7 @@ def serialize_graph_structure(extraction, *, type_name=None, variable_name=None)
         }
         for edge in extraction.edges
     ]
-    return _annotate_plugin(payload)
+    return annotate_plugin(payload)
 
 
 def _bucket_identity_payload(bucket):
@@ -342,7 +252,7 @@ def _bucket_identity_payload(bucket):
 def serialize_table_structure(extraction, *, type_name=None, variable_name=None):
     """Serialize an extracted table structure into the versioned schema."""
 
-    payload = _base_payload(
+    payload = base_payload(
         "table",
         extraction,
         type_name=type_name,
@@ -398,7 +308,7 @@ def serialize_table_structure(extraction, *, type_name=None, variable_name=None)
         }
         for index, entry in enumerate(extraction.entries)
     ]
-    return _annotate_plugin(payload)
+    return annotate_plugin(payload)
 
 
 def _matrix_cell_identity_payload(cell, index):
@@ -415,7 +325,7 @@ def _matrix_cell_identity_payload(cell, index):
 def serialize_matrix_structure(extraction, *, type_name=None, variable_name=None):
     """Serialize an extracted matrix structure into the versioned schema."""
 
-    payload = _base_payload(
+    payload = base_payload(
         "matrix",
         extraction,
         type_name=type_name,
@@ -450,7 +360,7 @@ def serialize_matrix_structure(extraction, *, type_name=None, variable_name=None
         }
         for index, cell in enumerate(extraction.cells)
     ]
-    return _annotate_plugin(payload)
+    return annotate_plugin(payload)
 
 
 def serialize_extracted_structure(

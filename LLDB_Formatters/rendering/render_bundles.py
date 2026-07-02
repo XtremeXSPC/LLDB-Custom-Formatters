@@ -11,9 +11,6 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-import html
-from dataclasses import dataclass
-
 from ..core.extraction_models import (
     ExtractedGraphStructure,
     ExtractedLinearStructure,
@@ -29,48 +26,16 @@ from ..schema.renderers import (
     build_tree_renderer_payload_from_schema,
 )
 from ..schema.snapshot import build_schema_payload_from_extraction
-from .assets import _json_for_html_script, materialize_visualizer_html
+from .assets import _json_for_html_script
+from .bundle_utils import (
+    UPDATE_MESSAGE_TYPE as UPDATE_MESSAGE_TYPE,
+    HtmlGenerationError as HtmlGenerationError,
+    RenderBundle as RenderBundle,
+    build_type_info_html as _build_type_info_html,
+    generate_html as _generate_html,
+    update_message as _update_message,
+)
 from .options import create_tree_traversal_strategy
-
-# Message type understood by the bundled webview templates for in-place refresh.
-UPDATE_MESSAGE_TYPE = "pretty-lldb/update"
-
-
-@dataclass(frozen=True)
-class RenderBundle:
-    """
-    One visualizer payload in both forms a webview session may need.
-
-    ``html`` is the full self-contained document used when a panel is created;
-    ``message`` is the structured ``pretty-lldb/update`` payload pushed through
-    ``post_message`` to refresh an already-open panel without a reload.
-    """
-
-    html: str
-    message: dict
-
-
-class HtmlGenerationError(RuntimeError):
-    """Raised when a visualizer template cannot be materialized."""
-
-
-def _update_message(view, *, info_html, nodes=None, edges=None, **extra):
-    """Assemble one structured live-update payload for the webview templates.
-
-    ``nodes``/``edges`` are optional so cell-based views (the sequence grid) can
-    carry their own payload (``cells``/``markers``) through ``extra`` instead.
-    """
-
-    message = {
-        "type": UPDATE_MESSAGE_TYPE,
-        "view": view,
-        "nodes": nodes,
-        "edges": edges,
-        "infoHtml": info_html,
-    }
-    message.update(extra)
-    return message
-
 
 def _visualization_node_limit():
     """Return the configured node cap used by interactive visualizers."""
@@ -153,33 +118,6 @@ def _build_renderer_data_for_graph(valobj, directed=True, extracted_graph=None):
         return None
     schema_payload = _schema_payload_for_visualizer(valobj, extracted_graph)
     return build_graph_renderer_payload_from_schema(schema_payload, directed=directed)
-
-
-def _build_type_info_html(section_title, info):
-    """Render one escaped info table block for the visualizer side panel."""
-
-    rows = []
-    for key, value in info.items():
-        safe_key = html.escape(str(key))
-        safe_value = html.escape(str(value))
-        rows.append(f"<tr><th>{safe_key}</th><td>{safe_value}</td></tr>")
-    return f"<h3>{html.escape(section_title)}</h3><table>{''.join(rows)}</table>"
-
-
-def _generate_html(template_name, template_data):
-    """
-    Materialize one HTML visualizer template with the provided payload data.
-
-    Shared CSS and JavaScript are always injected; heavy bundled libraries are
-    injected only when the template actually references their placeholder, so
-    the generated output stays self-contained without carrying unused assets.
-    """
-    try:
-        return materialize_visualizer_html(template_name, template_data)
-    except Exception as error:
-        raise HtmlGenerationError(
-            f"Failed to generate visualizer from template '{template_name}': {error}"
-        ) from error
 
 
 def _compute_list_render(valobj, extracted_list=None):
