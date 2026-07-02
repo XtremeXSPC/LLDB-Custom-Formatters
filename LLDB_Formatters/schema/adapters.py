@@ -12,8 +12,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
-from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Optional
 
 from ..core.abi_layouts import iter_container_values
 from ..core.child_lookup import get_child_member_by_names
@@ -23,117 +22,25 @@ from .adapter_resolution import (
     _select_node_adapter,
     _select_value_adapter,
 )
-
-COMMON_VALUE_FIELDS = (
-    "value",
-    "val",
-    "data",
-    "m_data",
-    "key",
-    "payload",
-    "m_payload",
-    "element",
-    "item",
-    "node_value",
+from .adapter_types import (
+    COMMON_SIZE_FIELDS as COMMON_SIZE_FIELDS,
+    COMMON_VALUE_FIELDS as COMMON_VALUE_FIELDS,
+    AdapterDefinition as AdapterDefinition,
+    GraphContainerSchema,
+    GraphNodeSchema,
+    LinearContainerSchema,
+    LinearNodeSchema,
+    TreeContainerSchema,
+    TreeNodeSchema,
 )
-
-COMMON_SIZE_FIELDS = (
-    "size",
-    "m_size",
-    "_size",
-    "count",
-    "length",
-    "len",
-    "node_count",
+from .builtin_adapters import (
+    GRAPH_CONTAINER_ADAPTERS as GRAPH_CONTAINER_ADAPTERS,
+    GRAPH_NODE_ADAPTERS as GRAPH_NODE_ADAPTERS,
+    LINEAR_CONTAINER_ADAPTERS as LINEAR_CONTAINER_ADAPTERS,
+    LINEAR_NODE_ADAPTERS as LINEAR_NODE_ADAPTERS,
+    TREE_CONTAINER_ADAPTERS as TREE_CONTAINER_ADAPTERS,
+    TREE_NODE_ADAPTERS as TREE_NODE_ADAPTERS,
 )
-
-
-@dataclass(frozen=True)
-class AdapterDefinition:
-    """Describe one adapter candidate and the semantic roles it can satisfy."""
-
-    name: str
-    roles: Dict[str, Tuple[str, ...]]
-    required_roles: Tuple[str, ...] = ()
-    type_name_patterns: Tuple[str, ...] = ()
-    source_plugin: Optional[str] = None
-
-
-@dataclass
-class LinearContainerSchema:
-    """Capture the resolved storage fields for a supported linear container."""
-
-    adapter_name: Optional[str] = None
-    head_field: Optional[str] = None
-    tail_field: Optional[str] = None
-    size_field: Optional[str] = None
-    head_ptr: Optional[object] = None
-    tail_ptr: Optional[object] = None
-    size_member: Optional[object] = None
-
-
-@dataclass
-class LinearNodeSchema:
-    """Capture the resolved fields for one node in a linear structure."""
-
-    adapter_name: Optional[str] = None
-    value_field: Optional[str] = None
-    next_field: Optional[str] = None
-    prev_field: Optional[str] = None
-
-
-@dataclass
-class TreeContainerSchema:
-    """Capture the resolved storage fields for a supported tree container."""
-
-    adapter_name: Optional[str] = None
-    root_field: Optional[str] = None
-    size_field: Optional[str] = None
-    root_ptr: Optional[object] = None
-    size_member: Optional[object] = None
-
-
-@dataclass
-class TreeNodeSchema:
-    """Capture the resolved child/value fields for one tree node layout."""
-
-    adapter_name: Optional[str] = None
-    value_field: Optional[str] = None
-    left_field: Optional[str] = None
-    right_field: Optional[str] = None
-    children_field: Optional[str] = None
-
-    @property
-    def child_mode(self) -> Optional[str]:
-        """Describe whether the resolved node behaves like a binary or n-ary node."""
-
-        if self.children_field:
-            return "nary"
-        if self.left_field or self.right_field:
-            return "binary"
-        return None
-
-
-@dataclass
-class GraphContainerSchema:
-    """Capture the resolved storage fields for a supported graph container."""
-
-    adapter_name: Optional[str] = None
-    nodes_field: Optional[str] = None
-    node_count_field: Optional[str] = None
-    edge_count_field: Optional[str] = None
-    nodes_container: Optional[object] = None
-    node_count_member: Optional[object] = None
-    edge_count_member: Optional[object] = None
-
-
-@dataclass
-class GraphNodeSchema:
-    """Capture the resolved payload and adjacency fields for one graph node."""
-
-    adapter_name: Optional[str] = None
-    value_field: Optional[str] = None
-    neighbors_field: Optional[str] = None
 
 
 def _adapter_with_source(adapter_definition, source_plugin):
@@ -232,159 +139,6 @@ def register_graph_node_adapter(adapter_definition, source_plugin=None):
         source_plugin,
     )
     return adapter
-
-
-LINEAR_CONTAINER_ADAPTERS = (
-    AdapterDefinition(
-        name="linear_standard_container",
-        roles={
-            "head": ("head", "m_head", "_head", "top"),
-            "tail": ("tail", "m_tail", "_tail", "rear", "back"),
-            "size": COMMON_SIZE_FIELDS,
-        },
-        required_roles=("head",),
-        type_name_patterns=(r"list", r"stack", r"queue"),
-    ),
-    AdapterDefinition(
-        name="linear_first_container",
-        roles={
-            "head": ("first", "front", "begin", "begin_", "first_node"),
-            "tail": ("last", "back", "end", "end_", "tail", "rear"),
-            "size": COMMON_SIZE_FIELDS,
-        },
-        required_roles=("head",),
-        type_name_patterns=(r"list", r"queue"),
-    ),
-)
-
-LINEAR_NODE_ADAPTERS = (
-    AdapterDefinition(
-        name="linear_standard_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "next": ("next", "m_next", "_next", "pNext"),
-            "prev": ("prev", "m_prev", "_prev", "pPrev", "previous"),
-        },
-        required_roles=("value", "next"),
-        type_name_patterns=(r"list", r"node", r"stack", r"queue"),
-    ),
-    AdapterDefinition(
-        name="linear_link_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "next": ("link", "m_link", "_link", "node_next", "next_node", "next_"),
-            "prev": ("back", "prev", "previous", "prev_link", "previous_link"),
-        },
-        required_roles=("value", "next"),
-        type_name_patterns=(r"list", r"node"),
-    ),
-)
-
-TREE_CONTAINER_ADAPTERS = (
-    AdapterDefinition(
-        name="tree_standard_container",
-        roles={
-            "root": ("root", "m_root", "_root"),
-            "size": COMMON_SIZE_FIELDS,
-        },
-        required_roles=("root",),
-        type_name_patterns=(r"tree",),
-    ),
-    AdapterDefinition(
-        name="tree_alt_container",
-        roles={
-            "root": ("root_node", "origin", "entry"),
-            "size": COMMON_SIZE_FIELDS,
-        },
-        required_roles=("root",),
-        type_name_patterns=(r"tree",),
-    ),
-)
-
-TREE_NODE_ADAPTERS = (
-    AdapterDefinition(
-        name="tree_binary_standard_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "left": ("left", "m_left", "_left"),
-            "right": ("right", "m_right", "_right"),
-        },
-        required_roles=("value",),
-        type_name_patterns=(r"tree", r"node"),
-    ),
-    AdapterDefinition(
-        name="tree_binary_alt_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "left": ("lhs", "left_child", "child_left"),
-            "right": ("rhs", "right_child", "child_right"),
-        },
-        required_roles=("value",),
-        type_name_patterns=(r"tree", r"node"),
-    ),
-    AdapterDefinition(
-        name="tree_nary_standard_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "children": ("children", "m_children", "_children"),
-        },
-        required_roles=("value", "children"),
-        type_name_patterns=(r"tree", r"node"),
-    ),
-    AdapterDefinition(
-        name="tree_nary_alt_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "children": ("kids", "child_nodes", "nodes", "descendants"),
-        },
-        required_roles=("value", "children"),
-        type_name_patterns=(r"tree", r"node"),
-    ),
-)
-
-GRAPH_CONTAINER_ADAPTERS = (
-    AdapterDefinition(
-        name="graph_standard_container",
-        roles={
-            "nodes": ("nodes", "m_nodes", "adj", "adjacency_list"),
-            "node_count": ("num_nodes", "V", "node_count"),
-            "edge_count": ("num_edges", "E", "edge_count"),
-        },
-        required_roles=("nodes",),
-        type_name_patterns=(r"graph",),
-    ),
-    AdapterDefinition(
-        name="graph_alt_container",
-        roles={
-            "nodes": ("vertices", "vertex_list", "graph_nodes"),
-            "node_count": ("vertex_count", "vertices_count", "num_vertices"),
-            "edge_count": ("edge_total", "edges_count", "num_edges"),
-        },
-        required_roles=("nodes",),
-        type_name_patterns=(r"graph",),
-    ),
-)
-
-GRAPH_NODE_ADAPTERS = (
-    AdapterDefinition(
-        name="graph_standard_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "neighbors": ("neighbors", "adj", "edges", "adjacency"),
-        },
-        required_roles=("value", "neighbors"),
-        type_name_patterns=(r"graph", r"vertex", r"node"),
-    ),
-    AdapterDefinition(
-        name="graph_alt_node",
-        roles={
-            "value": COMMON_VALUE_FIELDS,
-            "neighbors": ("connections", "links", "adjacent", "neighbors_"),
-        },
-        required_roles=("value", "neighbors"),
-        type_name_patterns=(r"graph", r"vertex", r"node"),
-    ),
-)
 
 
 def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_result=None):

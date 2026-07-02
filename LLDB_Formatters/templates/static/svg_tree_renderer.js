@@ -16,7 +16,7 @@ const TREE_GEOMETRY = {
   marginX: 60,
   marginY: 60,
   duration: 400,
-  // Mirrors _TREE_WEB_X_SPACING / _TREE_WEB_Y_SPACING in rendering/renderers.py
+  // Mirrors _TREE_WEB_X_SPACING / _TREE_WEB_Y_SPACING in rendering/tree_layout.py
   // so a fully expanded tree lands on the same coordinates as the payload.
   xSpacing: 90,
   ySpacing: 125,
