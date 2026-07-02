@@ -13,7 +13,11 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.core.helpers import _TYPE_FIELD_NAME_CACHE, type_has_field
+from LLDB_Formatters.core.helpers import (
+    _TYPE_FIELD_NAME_CACHE,
+    get_value_summary,
+    type_has_field,
+)
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 
@@ -59,6 +63,56 @@ class TestHelpers(unittest.TestCase):
                 self.assertTrue(type_has_field(value.GetType(), "field"))
 
         self.assertLessEqual(len(_TYPE_FIELD_NAME_CACHE), 2)
+
+    def test_get_value_summary_renders_user_aggregate_fields(self):
+        """Ensure struct payloads without scalar summaries remain inspectable."""
+
+        person = MockSBValue(
+            children={
+                "name": MockSBValue("Alice", name="name", type_name="std::string"),
+                "age": MockSBValue(30, name="age", type_name="int"),
+            },
+            name="data",
+            type_name="Person",
+        )
+
+        self.assertEqual(get_value_summary(person), "{name: Alice, age: 30}")
+
+    def test_get_value_summary_renders_nested_user_aggregates(self):
+        """Ensure aggregate rendering handles structs containing structs."""
+
+        address = MockSBValue(
+            children={
+                "city": MockSBValue("Rome", name="city", type_name="std::string"),
+                "zip": MockSBValue(10100, name="zip", type_name="int"),
+            },
+            name="address",
+            type_name="Address",
+        )
+        person = MockSBValue(
+            children={
+                "name": MockSBValue("Bob", name="name", type_name="std::string"),
+                "address": address,
+            },
+            name="person",
+            type_name="Person",
+        )
+
+        self.assertEqual(
+            get_value_summary(person),
+            "{name: Bob, address: {city: Rome, zip: 10100}}",
+        )
+
+    def test_get_value_summary_does_not_dump_standard_library_internals(self):
+        """Ensure STL internals still require a real summary or scalar value."""
+
+        vector = MockSBValue(
+            children={"_M_impl": MockSBValue(name="_M_impl")},
+            name="items",
+            type_name="std::vector<int>",
+        )
+
+        self.assertIn("unavailable", get_value_summary(vector))
 
 
 if __name__ == "__main__":

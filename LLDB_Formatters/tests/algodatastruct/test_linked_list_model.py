@@ -119,9 +119,10 @@ def _singly_node(value, *, address, next_node=None):
 def _doubly_node(value, *, address, next_node=None, prev_node=None):
     """Build an ADS DoublyLinkedList node mock from the real header layout."""
 
+    data_child = value if isinstance(value, MockSBValue) else MockSBValue(value, name="data")
     return MockSBValue(
         children={
-            "data": MockSBValue(value, name="data"),
+            "data": data_child,
             "next": _node_ptr(
                 next_node,
                 type_name="std::unique_ptr<ads::lists::DoublyLinkedList<int>::Node>",
@@ -133,6 +134,19 @@ def _doubly_node(value, *, address, next_node=None, prev_node=None):
         },
         address=address,
         type_name="ads::lists::DoublyLinkedList<int>::Node",
+    )
+
+
+def _person_value(name, age):
+    """Build a struct payload fixture matching the user's Person example."""
+
+    return MockSBValue(
+        children={
+            "name": MockSBValue(name, name="name", type_name="std::string"),
+            "age": MockSBValue(age, name="age", type_name="int"),
+        },
+        name="data",
+        type_name="Person",
     )
 
 
@@ -190,6 +204,37 @@ def _ads_doubly_list_value():
         },
         name="doubly",
         type_name="ads::lists::DoublyLinkedList<int>",
+    )
+
+
+def _ads_doubly_person_list_value():
+    """Build a DoublyLinkedList<Person> fixture shaped like the real header."""
+
+    first = _doubly_node(_person_value("Alice", 30), address=0x310)
+    second = _doubly_node(_person_value("Charlie", 35), address=0x320)
+    third = _doubly_node(_person_value("Bob", 25), address=0x330)
+    first._children["next"] = _node_ptr(second)
+    first._children["prev"] = _node_ptr(None)
+    second._children["next"] = _node_ptr(third)
+    second._children["prev"] = _node_ptr(first)
+    third._children["next"] = _node_ptr(None)
+    third._children["prev"] = _node_ptr(second)
+    return MockSBValue(
+        children={
+            "head_": _node_ptr(
+                first,
+                type_name=(
+                    "std::unique_ptr<ads::lists::DoublyLinkedList<Person>::Node>"
+                ),
+            ),
+            "tail_": _node_ptr(
+                third,
+                type_name="ads::lists::DoublyLinkedList<Person>::Node *",
+            ),
+            "size_": MockSBValue(3, name="size_"),
+        },
+        name="people",
+        type_name="ads::lists::DoublyLinkedList<Person>",
     )
 
 
@@ -418,6 +463,29 @@ class TestAlgoDataStructLinkedListExtraction(unittest.TestCase):
         self.assertEqual(
             [edge["kind"] for edge in payload["relationships"]],
             ["next", "next", "prev", "prev"],
+        )
+
+    def test_ads_doubly_list_renders_struct_payload_fields(self):
+        """Ensure DoublyLinkedList<Person> nodes do not render as unavailable."""
+
+        extraction = extract_linear_structure(_ads_doubly_person_list_value())
+        payload = build_list_renderer_payload(extraction)
+
+        self.assertEqual(
+            [node.value for node in extraction.nodes],
+            [
+                "{name: Alice, age: 30}",
+                "{name: Charlie, age: 35}",
+                "{name: Bob, age: 25}",
+            ],
+        )
+        self.assertEqual(
+            [node["value"] for node in payload["nodes_data"]],
+            [
+                "{name: Alice, age: 30}",
+                "{name: Charlie, age: 35}",
+                "{name: Bob, age: 25}",
+            ],
         )
 
 

@@ -40,6 +40,8 @@ SUMMARY_CYCLE_MARKER = "[CYCLE]"
 SUMMARY_TRUNCATION_MARKER = "..."
 _TYPE_FIELD_NAME_CACHE = {}
 _MAX_TYPE_FIELD_NAME_CACHE_ENTRIES = 2048
+_AGGREGATE_SUMMARY_MAX_DEPTH = 2
+_AGGREGATE_SUMMARY_MAX_FIELDS = 6
 _FLOAT_LIKE_TYPE_RE = re.compile(r"\b(?:float|double|long double)\b", re.IGNORECASE)
 
 
@@ -256,6 +258,22 @@ def _looks_like_std_type(type_name, token):
     return token in type_name.lower()
 
 
+def _looks_like_standard_library_type(type_name):
+    """Return whether a type name appears to describe standard-library storage."""
+
+    normalized = type_name.lower()
+    return any(
+        token in normalized
+        for token in (
+            "std::",
+            "std::__",
+            "__gnu_cxx::",
+            "__gnu_debug::",
+            "std::__debug::",
+        )
+    )
+
+
 def _get_nested_child_by_paths(value_child, paths):
     """Follow candidate field paths and return the first valid nested child found."""
 
@@ -424,17 +442,80 @@ def _render_string_view_like(value_child):
     return f"string_view(size={size_value})"
 
 
-def get_value_summary(value_child):
+def _value_identity(value_child):
+    """Return a stable identity for recursion guards."""
+
+    try:
+        return ("lldb-id", value_child.GetID())
+    except Exception:
+        return ("python-id", id(value_child))
+
+
+def _render_aggregate_like(value_child, aggregate_depth, seen_ids):
+    """Render a user aggregate from visible fields when no scalar value exists."""
+
+    if aggregate_depth <= 0 or not value_child or not value_child.IsValid():
+        return None
+
+    type_name = _safe_type_name(value_child)
+    if _looks_like_standard_library_type(type_name):
+        return None
+
+    child_count = _safe_num_children(value_child)
+    if child_count <= 0:
+        return None
+
+    value_id = _value_identity(value_child)
+    if value_id in seen_ids:
+        return SUMMARY_CYCLE_MARKER
+
+    next_seen_ids = seen_ids | {value_id}
+    field_summaries = []
+    field_limit = min(child_count, _AGGREGATE_SUMMARY_MAX_FIELDS)
+    for index in range(field_limit):
+        child = _safe_child_at_index(value_child, index)
+        if not child or not child.IsValid():
+            continue
+
+        child_name = _safe_child_name(child)
+        if not child_name:
+            child_name = f"field{index}"
+
+        child_summary = get_value_summary(
+            child,
+            aggregate_depth=aggregate_depth - 1,
+            seen_ids=next_seen_ids,
+        )
+        field_summaries.append(f"{child_name}: {child_summary}")
+
+    if child_count > field_limit:
+        field_summaries.append(SUMMARY_TRUNCATION_MARKER)
+
+    if not field_summaries:
+        return None
+    return "{" + ", ".join(field_summaries) + "}"
+
+
+def get_value_summary(
+    value_child,
+    *,
+    aggregate_depth=_AGGREGATE_SUMMARY_MAX_DEPTH,
+    seen_ids=None,
+):
     """
     Return the best display string available for one `SBValue`.
 
     The helper prefers high-level LLDB summaries, but it also contains targeted
     handling for optional-like, pair-like, tuple-like, and string-view-like
-    standard-library values so user-facing formatter output avoids leaking
-    internal implementation details whenever possible.
+    standard-library values. As a final fallback it renders bounded user
+    aggregates from visible fields, so containers whose payload is a struct keep
+    useful values instead of collapsing to ``[unavailable]``.
     """
     if not value_child or not value_child.IsValid():
         return _format_alert_marker("[invalid]")
+
+    if seen_ids is None:
+        seen_ids = frozenset()
 
     type_name = _safe_type_name(value_child)
 
@@ -472,6 +553,10 @@ def get_value_summary(value_child):
             if normalized_float is not None:
                 return normalized_float
         return raw_value
+
+    aggregate_summary = _render_aggregate_like(value_child, aggregate_depth, seen_ids)
+    if aggregate_summary is not None:
+        return aggregate_summary
 
     return _format_alert_marker("[unavailable]")
 
