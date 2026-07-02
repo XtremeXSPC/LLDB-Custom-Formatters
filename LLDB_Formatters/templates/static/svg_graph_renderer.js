@@ -28,11 +28,6 @@ function _graphColors() {
       };
 }
 
-function _graphNodeWidth(label) {
-  const G = GRAPH_GEOMETRY;
-  return Math.max(G.minNodeWidth, String(label).length * G.charWidth + G.padX);
-}
-
 function _elkInstance() {
   if (typeof ELK === 'undefined') {
     throw new Error('ELK library is not loaded');
@@ -48,14 +43,19 @@ async function buildGraphScene(payload, directed) {
 
   const meta = new Map();
   const children = rawNodes.map((raw) => {
-    const width = _graphNodeWidth(raw.label ?? raw.value ?? '');
+    const rawLabel = String(raw.label ?? raw.value ?? '');
+    const labelInfo = makeSvgNodeLabel(rawLabel, { maxLines: 2, maxChars: 22 });
+    const width = Math.max(G.minNodeWidth, labelInfo.longest * G.charWidth + G.padX);
+    const height = Math.max(G.nodeHeight, labelInfo.lines.length * 15 + 22);
     meta.set(raw.id, {
       id: raw.id,
-      label: String(raw.label ?? raw.value ?? ''),
+      label: labelInfo.text,
+      labelLines: labelInfo.lines,
+      labelStructured: labelInfo.structured,
       value: String(raw.value ?? raw.label ?? raw.id),
       address: String(raw.address ?? raw.id),
     });
-    return { id: raw.id, width, height: G.nodeHeight };
+    return { id: raw.id, width, height };
   });
 
   const elkEdges = rawEdges.map((raw, i) => ({
@@ -397,7 +397,14 @@ function createGraphView(container, options = {}) {
         .attr('x', (d) => -d.width / 2)
         .attr('y', (d) => -d.height / 2);
     }
-    nodeAll.select('text.node-value').text((d) => d.label);
+    nodeAll
+      .select('text.node-value')
+      .attr('font-size', (d) => (d.labelStructured ? 13 : 14))
+      .call(applySvgMultilineLabel, {
+        x: 0,
+        y: 0,
+        lineHeight: 15,
+      });
     nodeAll.select('title').text((d) => `value: ${d.value}\naddress: ${d.address}`);
     if (typeof makeNodeDraggable === 'function') {
       makeNodeDraggable(nodeAll, (d) => {

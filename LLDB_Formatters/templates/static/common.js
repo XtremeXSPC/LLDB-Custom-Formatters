@@ -105,6 +105,130 @@ function createNodeChip(arrow, label, extra) {
   return `<div class="connected-node-item"><span class="rel-arrow">${escapeHtml(arrow)}</span>${escapeHtml(label)}${extraHtml}</div>`;
 }
 
+/* =====----- SVG LABEL HELPERS ----------------------------------------===== */
+// Compact debugger values for SVG nodes/cells. The full value stays available
+// in the native <title> hover text and the side panel; the label drawn inside
+// the box is bounded so complex struct payloads cannot overflow the shape.
+
+function truncateSvgLabelLine(value, maxChars) {
+  const text = String(value == null ? '' : value).trim();
+  if (!maxChars || text.length <= maxChars) return text;
+  if (maxChars <= 3) return text.slice(0, maxChars);
+  return `${text.slice(0, maxChars - 3).trimEnd()}...`;
+}
+
+function splitTopLevelFields(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!(text.startsWith('{') && text.endsWith('}'))) return null;
+
+  const inner = text.slice(1, -1).trim();
+  if (!inner) return [];
+
+  const fields = [];
+  let start = 0;
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    const prev = i > 0 ? inner[i - 1] : '';
+    if (quote) {
+      if (ch === quote && prev !== '\\') quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{' || ch === '[' || ch === '(') depth += 1;
+    else if (ch === '}' || ch === ']' || ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      fields.push(inner.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  fields.push(inner.slice(start).trim());
+  return fields.filter(Boolean);
+}
+
+function wrapSvgPlainLabel(value, maxLines, maxChars) {
+  const words = String(value == null ? '' : value).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+
+  const lines = [];
+  let current = '';
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxChars || !current) {
+      current = candidate;
+      continue;
+    }
+    lines.push(truncateSvgLabelLine(current, maxChars));
+    current = word;
+    if (lines.length === maxLines) break;
+  }
+  if (lines.length < maxLines && current) lines.push(truncateSvgLabelLine(current, maxChars));
+
+  if (lines.length > maxLines) lines.length = maxLines;
+  const original = String(value == null ? '' : value).trim();
+  if (lines.join(' ').length < original.length && lines.length) {
+    lines[lines.length - 1] = truncateSvgLabelLine(`${lines[lines.length - 1]} ...`, maxChars);
+  }
+  return lines.length ? lines : [truncateSvgLabelLine(original, maxChars)];
+}
+
+function makeSvgNodeLabel(value, options = {}) {
+  const maxLines = Math.max(1, options.maxLines || 2);
+  const maxChars = Math.max(4, options.maxChars || 18);
+  const fullText = String(value == null ? '' : value);
+  const fields = splitTopLevelFields(fullText);
+
+  let lines;
+  let structured = false;
+  if (fields) {
+    structured = true;
+    lines = fields.slice(0, maxLines).map((field) => truncateSvgLabelLine(field, maxChars));
+    if (fields.length > maxLines && lines.length) {
+      lines[lines.length - 1] = truncateSvgLabelLine(`${lines[lines.length - 1]} ...`, maxChars);
+    }
+    if (!lines.length) lines = ['{}'];
+  } else {
+    lines = wrapSvgPlainLabel(fullText, maxLines, maxChars);
+  }
+
+  const longest = Math.max(...lines.map((line) => line.length), 0);
+  return {
+    fullText,
+    lines,
+    text: lines.join(' '),
+    structured,
+    longest,
+    truncated: lines.join(' ') !== fullText.trim(),
+  };
+}
+
+function applySvgMultilineLabel(selection, options = {}) {
+  const lineHeight = options.lineHeight || 14;
+  const linesAccessor = options.lines || ((d) => d.labelLines || [d.label || '']);
+  const xAccessor = options.x || (() => 0);
+  const yAccessor = options.y || (() => 0);
+
+  selection.each(function (d) {
+    const lines = linesAccessor(d);
+    const x = typeof xAccessor === 'function' ? xAccessor(d) : xAccessor;
+    const y = typeof yAccessor === 'function' ? yAccessor(d) : yAccessor;
+    const firstY = y - ((lines.length - 1) * lineHeight) / 2;
+    const text = d3.select(this);
+    text
+      .selectAll('tspan')
+      .data(lines)
+      .join('tspan')
+      .attr('x', x)
+      .attr('y', (_line, i) => firstY + i * lineHeight)
+      .attr('dy', '0.34em')
+      .text((line) => line);
+  });
+}
+
 /* =====----- CONTROLLER PRIMITIVES ------------------------------------===== */
 // Small shared helpers that every visualizer controller uses to wire the side
 // panel. They exist so the per-view controllers stay thin and consistent: the

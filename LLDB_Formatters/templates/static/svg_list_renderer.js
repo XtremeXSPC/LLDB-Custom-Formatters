@@ -62,9 +62,13 @@ function buildListScene(payload, orientation = 'horizontal') {
 
   const byId = new Map();
   const nodes = ordered.map((raw, i) => {
+    const rawLabel = String(raw.label ?? raw.value ?? '');
+    const labelInfo = makeSvgNodeLabel(rawLabel, { maxLines: 2, maxChars: 15 });
     const node = {
       id: raw.id,
-      label: String(raw.label ?? raw.value ?? ''),
+      label: labelInfo.text,
+      labelLines: labelInfo.lines,
+      labelStructured: labelInfo.structured,
       value: String(raw.value ?? raw.label ?? ''),
       address: String(raw.address ?? raw.id),
       x: vertical ? G.marginX : G.marginX + i * (G.nodeWidth + G.gapX),
@@ -385,7 +389,12 @@ function createListView(container, options = {}) {
       .select('text.node-value')
       .attr('x', (d) => (d.doubly ? G.nodeWidth / 2 : (G.nodeWidth - G.sideCell) / 2))
       .attr('y', G.nodeHeight / 2)
-      .text((d) => d.label);
+      .attr('font-size', (d) => (d.labelStructured ? 13 : 15))
+      .call(applySvgMultilineLabel, {
+        x: (d) => (d.doubly ? G.nodeWidth / 2 : (G.nodeWidth - G.sideCell) / 2),
+        y: G.nodeHeight / 2,
+        lineHeight: 15,
+      });
     nodeAll
       .select('title')
       .text((d) => `value: ${d.value}\naddress: ${d.address}\nindex: ${d.index}`);

@@ -38,11 +38,6 @@ function _treeColors() {
       };
 }
 
-function _nodeWidth(label) {
-  const G = TREE_GEOMETRY;
-  return Math.max(G.minNodeWidth, String(label).length * G.charWidth + G.padX);
-}
-
 // Build the relational model used both for layout and for collapse/expand:
 // ordered children (with slot), parent links, BFS depth, descendant counts, and
 // whether the tree is binary (slots carry left/right).
@@ -188,16 +183,19 @@ function buildTreeScene(payload, model, collapsed) {
   const nodes = [];
   for (const raw of payload.nodes || []) {
     if (!visible.has(raw.id)) continue;
-    const label = String(raw.label ?? raw.value ?? '');
+    const rawLabel = String(raw.label ?? raw.value ?? '');
+    const labelInfo = makeSvgNodeLabel(rawLabel, { maxLines: 2, maxChars: 22 });
     const depth = model.depthById.get(raw.id) ?? 0;
     const node = {
       id: raw.id,
-      label,
+      label: labelInfo.text,
+      labelLines: labelInfo.lines,
+      labelStructured: labelInfo.structured,
       value: String(raw.value ?? raw.label ?? ''),
       address: String(raw.address ?? raw.id),
       order: raw.order ?? null,
-      width: _nodeWidth(label),
-      height: G.nodeHeight,
+      width: Math.max(G.minNodeWidth, labelInfo.longest * G.charWidth + G.padX),
+      height: Math.max(G.nodeHeight, labelInfo.lines.length * 15 + 22),
       depth,
       hasChildren: (model.childrenById.get(raw.id) || []).length > 0,
       collapsed: collapsed.has(raw.id),
@@ -517,7 +515,14 @@ function createTreeView(container, options = {}) {
         .attr('x', (d) => -d.width / 2)
         .attr('y', (d) => -d.height / 2);
     }
-    nodeAll.select('text.node-value').text((d) => d.label);
+    nodeAll
+      .select('text.node-value')
+      .attr('font-size', (d) => (d.labelStructured ? 13 : 14))
+      .call(applySvgMultilineLabel, {
+        x: 0,
+        y: 0,
+        lineHeight: 15,
+      });
     nodeAll.select('title').text((d) => `value: ${d.value}\naddress: ${d.address}`);
 
     nodeAll

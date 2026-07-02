@@ -54,10 +54,14 @@ function buildSequenceScene(payload, available) {
   const cells = rawCells.map((raw, i) => {
     const row = Math.floor(i / columns);
     const col = i % columns;
+    const rawValue = String(raw.value ?? '');
+    const labelInfo = makeSvgNodeLabel(rawValue, { maxLines: 2, maxChars: 9 });
     const cell = {
       id: String(raw.id ?? raw.index ?? i),
       index: raw.index ?? i,
-      value: String(raw.value ?? ''),
+      value: rawValue,
+      labelLines: raw.state === 'free' ? [''] : labelInfo.lines,
+      labelStructured: labelInfo.structured,
       address: String(raw.address ?? ''),
       state: raw.state === 'free' ? 'free' : 'filled',
       x: G.marginX + col * (G.cellWidth + G.gap),
@@ -223,8 +227,7 @@ function createSequenceView(container, options = {}) {
       .attr('text-anchor', 'middle')
       .attr('x', G.cellWidth / 2)
       .attr('y', G.cellHeight / 2 + 6)
-      .attr('font-size', 15)
-      .text((d) => (d.state === 'free' ? '' : d.value));
+      .attr('font-size', 15);
     cellEnter.append('title');
 
     const cellAll = cellEnter.merge(cells);
@@ -233,7 +236,14 @@ function createSequenceView(container, options = {}) {
       .duration(dur)
       .style('opacity', 1)
       .attr('transform', (d) => `translate(${d.x},${d.y})`);
-    cellAll.select('text.seq-value').text((d) => (d.state === 'free' ? '' : d.value));
+    cellAll
+      .select('text.seq-value')
+      .attr('font-size', (d) => (d.labelStructured ? 12 : 15))
+      .call(applySvgMultilineLabel, {
+        x: G.cellWidth / 2,
+        y: G.cellHeight / 2 + 7,
+        lineHeight: 12,
+      });
     cellAll.select('text.seq-index').text((d) => d.index);
     cellAll.select('rect.seq-gloss').style('display', (d) => (d.state === 'free' ? 'none' : null));
     cellAll
