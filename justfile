@@ -7,11 +7,11 @@
 # there. Force it off so 'just test' behaves the same locally and in CI.
 export NO_COLOR := "1"
 
-python := "python3"
-node := "node"
-root := "LLDB_Formatters"
-plugin := "Pretty_LLDB_AlgoDataStruct"
-static := "LLDB_Formatters/templates/static"
+python  := "python3"
+node    := "node"
+root    := "LLDB_Formatters"
+plugin  := "Pretty_LLDB_AlgoDataStruct"
+static  := "LLDB_Formatters/templates/static"
 
 # Unit-test subpackages (everything under tests/ except the LLDB integration
 # suite, which needs a real debugger and runs in its own recipe).
@@ -71,12 +71,12 @@ fmt-check:
 # Capture the benchmark smoke baseline (mirrors the CI integration lane).
 bench:
     PYTHONPATH=. {{python}} benchmarks/benchmark_suite.py \
-      --iterations 1 \
-      --list-size 2000 \
-      --tree-depth 128 \
-      --graph-nodes 200 \
-      --graph-degree 8 \
-      --tree-max-depth 128
+    --iterations 1 \
+    --list-size 2000 \
+    --tree-depth 128 \
+    --graph-nodes 200 \
+    --graph-degree 8 \
+    --tree-max-depth 128
 
 # Remove caches and transient test artifacts (leaves tracked files untouched).
 clean:
