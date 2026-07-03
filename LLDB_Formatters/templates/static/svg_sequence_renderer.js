@@ -351,37 +351,7 @@ function createSequenceView(container, options = {}) {
       applyColors();
     },
     exportPNG(filename = 'sequence.png') {
-      _exportSequencePng(svg.node(), scene, filename);
+      _exportSvgPng(svg.node(), scene, '.sequence-root', filename);
     },
   };
-}
-
-function _exportSequencePng(svgNode, scene, filename) {
-  try {
-    const clone = svgNode.cloneNode(true);
-    clone.setAttribute('width', scene.width);
-    clone.setAttribute('height', scene.height);
-    clone.querySelector('.sequence-root')?.removeAttribute('transform');
-    const xml = new XMLSerializer().serializeToString(clone);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = scene.width;
-      canvas.height = scene.height;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#1a1b26';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0);
-      URL.revokeObjectURL(url);
-      const link = document.createElement('a');
-      link.download = filename;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    };
-    image.src = url;
-  } catch (error) {
-    console.error('PNG export failed:', error);
-  }
 }

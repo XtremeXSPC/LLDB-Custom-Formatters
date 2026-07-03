@@ -751,13 +751,17 @@ function registerLiveUpdates(view, loadSnapshot) {
   // not listen there: any window holding a reference could otherwise inject a
   // snapshot whose infoHtml lands in innerHTML.
   if (typeof acquireVsCodeApi !== 'function') return;
-  window.addEventListener('message', (event) => {
+  window.addEventListener('message', async (event) => {
     const message = event && event.data;
     if (!message || message.type !== LIVE_UPDATE_MESSAGE_TYPE || message.view !== view) {
       return;
     }
-    loadSnapshot(message);
-    refreshInfoPanel(message.infoHtml);
+    try {
+      await loadSnapshot(message);
+      refreshInfoPanel(message.infoHtml);
+    } catch (error) {
+      console.error('Pretty LLDB live update failed:', error);
+    }
   });
 }
 

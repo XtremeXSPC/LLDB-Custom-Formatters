@@ -170,6 +170,11 @@ assert.equal(listScene.edges.length, 2);
 assert.equal(listScene.anchors.length, 1);
 assert.equal(listScene.nodes[0].labelStructured, true);
 assert(listScene.nodes[0].labelLines.every((line) => line.length <= 15));
+assert(listScene.nodes[0].width > 132);
+assert.equal(
+  listScene.nodes[1].x,
+  listScene.nodes[0].x + listScene.nodes[0].width + 80
+);
 assert.equal(listScene.byId.get('0x10').nextId, '0x20');
 assert.equal(listScene.byId.get('0x20').prevId, '0x10');
 
@@ -285,7 +290,7 @@ async function testGraphScene() {
 }
 
 // ----- Live-update registration guard ----- //
-function testLiveUpdateGuard() {
+async function testLiveUpdateGuard() {
   // Outside a VS Code webview (no acquireVsCodeApi) no listener may be bound.
   run(context, `registerLiveUpdates('tree', () => {})`);
   assert.equal(context.__windowListeners.message, undefined);
@@ -303,6 +308,19 @@ function testLiveUpdateGuard() {
   handler({ data: { type: 'other', view: 'tree' } });
   handler({ data: { type: 'pretty-lldb/update', view: 'tree' } });
   assert.deepEqual(received, ['tree']);
+
+  // Async renderers (graph layout, future heavy views) must finish before the
+  // live-update promise resolves, so panel re-sync reads the refreshed scene.
+  const asyncReceived = [];
+  context.__recordAsyncSnapshot = async (message) => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    asyncReceived.push(message.view);
+  };
+  run(context, `registerLiveUpdates('graph', __recordAsyncSnapshot)`);
+  const asyncHandler = context.__windowListeners.message;
+  await asyncHandler({ data: { type: 'pretty-lldb/update', view: 'graph' } });
+  assert.deepEqual(asyncReceived, ['graph']);
+
   delete context.acquireVsCodeApi;
 }
 
@@ -431,7 +449,7 @@ function testDependencyCheck() {
 
 async function main() {
   await testGraphScene();
-  testLiveUpdateGuard();
+  await testLiveUpdateGuard();
   await testPanelController();
   testDependencyCheck();
   console.log('webview smoke tests passed');

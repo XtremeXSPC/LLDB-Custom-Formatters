@@ -14,9 +14,12 @@
 const LIST_SEMANTIC_CYCLE_COLOR = '#7dcfff';
 
 const LIST_GEOMETRY = {
-  nodeWidth: 132,
+  nodeMinWidth: 132,
+  nodeMaxWidth: 220,
   nodeHeight: 52,
   sideCell: 26,
+  charWidth: 8,
+  padX: 28,
   gapX: 80,
   gapY: 60,
   marginX: 110,
@@ -46,12 +49,20 @@ function _listColors() {
 }
 
 function _ports(G, n) {
+  const width = n.width || G.nodeMinWidth;
+  const height = n.height || G.nodeHeight;
   return {
-    left: { x: n.x, y: n.y + G.nodeHeight / 2 },
-    right: { x: n.x + G.nodeWidth, y: n.y + G.nodeHeight / 2 },
-    top: { x: n.x + G.nodeWidth / 2, y: n.y },
-    bottom: { x: n.x + G.nodeWidth / 2, y: n.y + G.nodeHeight },
+    left: { x: n.x, y: n.y + height / 2 },
+    right: { x: n.x + width, y: n.y + height / 2 },
+    top: { x: n.x + width / 2, y: n.y },
+    bottom: { x: n.x + width / 2, y: n.y + height },
   };
+}
+
+function _listNodeWidth(G, labelInfo, isDoubly) {
+  const pointerCells = isDoubly ? G.sideCell * 2 : G.sideCell;
+  const contentWidth = labelInfo.longest * G.charWidth + G.padX;
+  return Math.max(G.nodeMinWidth, Math.min(G.nodeMaxWidth, pointerCells + contentWidth));
 }
 
 function buildListScene(payload, orientation = 'horizontal') {
@@ -61,9 +72,11 @@ function buildListScene(payload, orientation = 'horizontal') {
   const ordered = (payload.nodes || []).slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
 
   const byId = new Map();
+  let cursorX = G.marginX;
   const nodes = ordered.map((raw, i) => {
     const rawLabel = String(raw.label ?? raw.value ?? '');
     const labelInfo = makeSvgNodeLabel(rawLabel, { maxLines: 2, maxChars: 15 });
+    const width = _listNodeWidth(G, labelInfo, isDoubly);
     const node = {
       id: raw.id,
       label: labelInfo.text,
@@ -71,13 +84,16 @@ function buildListScene(payload, orientation = 'horizontal') {
       labelStructured: labelInfo.structured,
       value: String(raw.value ?? raw.label ?? ''),
       address: String(raw.address ?? raw.id),
-      x: vertical ? G.marginX : G.marginX + i * (G.nodeWidth + G.gapX),
+      width,
+      height: G.nodeHeight,
+      x: vertical ? G.marginX : cursorX,
       y: vertical ? G.marginY + i * (G.nodeHeight + G.gapY) : G.marginY,
       index: i,
       doubly: isDoubly,
       nextId: null,
       prevId: null,
     };
+    cursorX += width + G.gapX;
     byId.set(node.id, node);
     return node;
   });
@@ -108,7 +124,7 @@ function buildListScene(payload, orientation = 'horizontal') {
     // orientation-agnostic.
     const pos = vertical
       ? { x: target.x - G.anchorRise, y: target.y + G.nodeHeight / 2 }
-      : { x: target.x + G.nodeWidth / 2, y: target.y - G.anchorRise };
+      : { x: target.x + target.width / 2, y: target.y - G.anchorRise };
     const start = vertical ? { x: 28, y: 0 } : { x: 0, y: 13 };
     const end = vertical ? { x: target.x - pos.x, y: 0 } : { x: 0, y: target.y - pos.y };
     const linkPath = vertical
@@ -124,9 +140,9 @@ function buildListScene(payload, orientation = 'horizontal') {
     });
   }
 
-  const width = vertical
-    ? G.marginX * 2 + G.nodeWidth + 100
-    : G.marginX * 2 + nodes.length * (G.nodeWidth + G.gapX);
+  const maxNodeWidth = Math.max(...nodes.map((n) => n.width), G.nodeMinWidth);
+  const rightEdge = nodes.length ? Math.max(...nodes.map((n) => n.x + n.width)) : G.marginX;
+  const width = vertical ? G.marginX * 2 + maxNodeWidth + 100 : rightEdge + G.marginX;
   const height = vertical
     ? G.marginY * 2 + nodes.length * (G.nodeHeight + G.gapY)
     : G.marginY + G.nodeHeight + G.marginY;
@@ -331,7 +347,6 @@ function createListView(container, options = {}) {
     nodeEnter
       .append('rect')
       .attr('class', 'node-box')
-      .attr('width', G.nodeWidth)
       .attr('height', G.nodeHeight)
       .attr('rx', 7)
       .attr('stroke-width', 2)
@@ -341,7 +356,6 @@ function createListView(container, options = {}) {
     nodeEnter
       .append('rect')
       .attr('class', 'node-gloss')
-      .attr('width', G.nodeWidth)
       .attr('height', G.nodeHeight)
       .attr('rx', 7)
       .attr('fill', `url(#${nodeGlossId})`)
@@ -376,23 +390,33 @@ function createListView(container, options = {}) {
       .style('opacity', 1)
       .attr('transform', (d) => `translate(${d.x},${d.y})`);
     nodeAll
+      .select('rect.node-box')
+      .attr('width', (d) => d.width)
+      .attr('height', (d) => d.height);
+    nodeAll
+      .select('rect.node-gloss')
+      .attr('width', (d) => d.width)
+      .attr('height', (d) => d.height);
+    nodeAll
       .select('line.cell-left')
       .attr('x1', G.sideCell)
       .attr('x2', G.sideCell)
+      .attr('y2', (d) => d.height)
       .attr('opacity', (d) => (d.doubly ? 0.7 : 0));
     nodeAll
       .select('line.cell-right')
-      .attr('x1', G.nodeWidth - G.sideCell)
-      .attr('x2', G.nodeWidth - G.sideCell)
+      .attr('x1', (d) => d.width - G.sideCell)
+      .attr('x2', (d) => d.width - G.sideCell)
+      .attr('y2', (d) => d.height)
       .attr('opacity', 0.7);
     nodeAll
       .select('text.node-value')
-      .attr('x', (d) => (d.doubly ? G.nodeWidth / 2 : (G.nodeWidth - G.sideCell) / 2))
-      .attr('y', G.nodeHeight / 2)
+      .attr('x', (d) => (d.doubly ? d.width / 2 : (d.width - G.sideCell) / 2))
+      .attr('y', (d) => d.height / 2)
       .attr('font-size', (d) => (d.labelStructured ? 13 : 15))
       .call(applySvgMultilineLabel, {
-        x: (d) => (d.doubly ? G.nodeWidth / 2 : (G.nodeWidth - G.sideCell) / 2),
-        y: G.nodeHeight / 2,
+        x: (d) => (d.doubly ? d.width / 2 : (d.width - G.sideCell) / 2),
+        y: (d) => d.height / 2,
         lineHeight: 15,
       });
     nodeAll
@@ -511,7 +535,7 @@ function createListView(container, options = {}) {
       applyColors();
     },
     exportPNG(filename = 'list.png') {
-      _exportPng(svg.node(), scene, filename);
+      _exportSvgPng(svg.node(), scene, '.list-root', filename);
     },
   };
 
@@ -524,35 +548,5 @@ function createListView(container, options = {}) {
     const node = scene.byId.get(highlight.selected);
     highlight.prevId = node ? node.prevId : null;
     highlight.nextId = node ? node.nextId : null;
-  }
-}
-
-function _exportPng(svgNode, scene, filename) {
-  try {
-    const clone = svgNode.cloneNode(true);
-    clone.setAttribute('width', scene.width);
-    clone.setAttribute('height', scene.height);
-    clone.querySelector('.list-root')?.removeAttribute('transform');
-    const xml = new XMLSerializer().serializeToString(clone);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = scene.width;
-      canvas.height = scene.height;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#1a1b26';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0);
-      URL.revokeObjectURL(url);
-      const link = document.createElement('a');
-      link.download = filename;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-    };
-    image.src = url;
-  } catch (error) {
-    console.error('PNG export failed:', error);
   }
 }

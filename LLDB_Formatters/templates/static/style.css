@@ -10,6 +10,7 @@
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', 'Fira Code', Consolas, monospace;
 
   --panel-width: 320px;
+  --panel-effective-width: min(var(--panel-width), calc(100vw - 40px));
 
   /* ----- Dark Theme (Tokyo Night Storm) ----- */
   --bg-main-dark: #24283b;
@@ -126,7 +127,7 @@ body {
   box-shadow: var(--shadow-elevation-2);
   backdrop-filter: blur(12px);
   box-sizing: border-box;
-  width: var(--panel-width);
+  width: var(--panel-effective-width);
   max-height: 90vh;
   overflow-y: auto;
   overflow-x: hidden;
@@ -292,7 +293,7 @@ body {
   transform: scale(1.06);
 }
 #toggle-info-btn.info-visible {
-  transform: translateX(calc(-1 * var(--panel-width) - 20px));
+  right: min(calc(var(--panel-effective-width) + 30px), calc(100vw - 30px));
 }
 
 /* =====----- SECTION TITLES -------------------------------------------===== */
