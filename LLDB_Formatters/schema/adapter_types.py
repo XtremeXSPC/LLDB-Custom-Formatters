@@ -53,6 +53,7 @@ class LinearContainerSchema:
     """Capture the resolved storage fields for a supported linear container."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     head_field: Optional[str] = None
     tail_field: Optional[str] = None
     size_field: Optional[str] = None
@@ -66,6 +67,7 @@ class LinearNodeSchema:
     """Capture the resolved fields for one node in a linear structure."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     value_field: Optional[str] = None
     next_field: Optional[str] = None
     prev_field: Optional[str] = None
@@ -76,6 +78,7 @@ class TreeContainerSchema:
     """Capture the resolved storage fields for a supported tree container."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     root_field: Optional[str] = None
     size_field: Optional[str] = None
     root_ptr: Optional[object] = None
@@ -87,6 +90,7 @@ class TreeNodeSchema:
     """Capture the resolved child/value fields for one tree node layout."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     value_field: Optional[str] = None
     left_field: Optional[str] = None
     right_field: Optional[str] = None
@@ -108,6 +112,7 @@ class GraphContainerSchema:
     """Capture the resolved storage fields for a supported graph container."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     nodes_field: Optional[str] = None
     node_count_field: Optional[str] = None
     edge_count_field: Optional[str] = None
@@ -121,6 +126,7 @@ class GraphNodeSchema:
     """Capture the resolved payload and adjacency fields for one graph node."""
 
     adapter_name: Optional[str] = None
+    confidence: str = "none"
     value_field: Optional[str] = None
     neighbors_field: Optional[str] = None
 

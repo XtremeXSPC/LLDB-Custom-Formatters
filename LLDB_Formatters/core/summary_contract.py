@@ -15,6 +15,10 @@ Version: 0.5.0.dev0
 SUMMARY_UNSUPPORTED_LAYOUT_MARKER = "[unsupported layout]"
 SUMMARY_INCOMPLETE_MARKER = "[incomplete]"
 
+# Advisory warnings describe match quality, not missing data; they stay visible
+# in diagnostics but must not make a complete summary claim it is incomplete.
+ADVISORY_WARNING_CODES = frozenset({"adapter_structural_match_only"})
+
 _STRUCTURE_LABELS = {
     "linear": "Linear structure",
     "tree": "Tree",
@@ -34,9 +38,7 @@ def structure_label(structure_kind):
 def unsupported_layout_summary(structure_kind, diagnostics_suffix=""):
     """Build the standardized summary used for unsupported structure layouts."""
 
-    return (
-        f"{structure_label(structure_kind)} {SUMMARY_UNSUPPORTED_LAYOUT_MARKER}{diagnostics_suffix}"
-    )
+    return f"{structure_label(structure_kind)} {SUMMARY_UNSUPPORTED_LAYOUT_MARKER}{diagnostics_suffix}"
 
 
 def hidden_warning_codes(extraction, visible_warning_codes=()):
@@ -45,9 +47,11 @@ def hidden_warning_codes(extraction, visible_warning_codes=()):
     if not extraction or not getattr(extraction, "diagnostics", None):
         return []
 
-    visible = set(visible_warning_codes)
+    visible = set(visible_warning_codes) | ADVISORY_WARNING_CODES
     return [
-        warning.code for warning in extraction.diagnostics.warnings if warning.code not in visible
+        warning.code
+        for warning in extraction.diagnostics.warnings
+        if warning.code not in visible
     ]
 
 

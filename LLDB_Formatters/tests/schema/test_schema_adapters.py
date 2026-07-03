@@ -14,6 +14,7 @@ Version: 0.5.0.dev0
 import unittest
 
 from LLDB_Formatters.core.extraction import (
+    ExtractionDiagnostics,
     extract_graph_structure,
     extract_linear_structure,
     extract_tree_structure,
@@ -151,8 +152,12 @@ class TestSchemaAdapters(unittest.TestCase):
     def test_tree_strategies_support_alternate_nary_fields(self):
         """Ensure tree strategies traverse alternate n-ary child fields correctly."""
 
-        child1 = MockSBValue(1, {"payload": MockSBValue(1)}, type_name="AltNaryNode<int>")
-        child2 = MockSBValue(2, {"payload": MockSBValue(2)}, type_name="AltNaryNode<int>")
+        child1 = MockSBValue(
+            1, {"payload": MockSBValue(1)}, type_name="AltNaryNode<int>"
+        )
+        child2 = MockSBValue(
+            2, {"payload": MockSBValue(2)}, type_name="AltNaryNode<int>"
+        )
         root = MockSBValue(
             0,
             {
@@ -253,6 +258,109 @@ class TestSchemaAdapters(unittest.TestCase):
 
         self.assertIs(extraction.root_ptr, root)
         self.assertEqual(extraction.root_address, root.GetAddress().GetFileAddress())
+
+    def test_resolved_schema_carries_probe_confidence(self):
+        """Ensure resolvers expose the probe confidence for downstream gating."""
+
+        type_affine = MockSBValue(
+            children={"head": MockSBValue(1), "size": MockSBValue(1)},
+            type_name="MyList<int>",
+        )
+        structural_only = MockSBValue(
+            children={"head": MockSBValue(1), "size": MockSBValue(1)},
+            type_name="UnrelatedThing<int>",
+        )
+
+        self.assertIn(
+            resolve_linear_container_schema(type_affine).confidence,
+            {"high", "exact"},
+        )
+        self.assertEqual(
+            resolve_linear_container_schema(structural_only).confidence,
+            "medium",
+        )
+
+    def test_structural_only_match_surfaces_diagnostic_warning(self):
+        """Ensure a field-layout-only match is flagged as a warning, not a note."""
+
+        structural_only = MockSBValue(
+            children={"head": MockSBValue(1)},
+            type_name="UnrelatedThing<int>",
+        )
+        diagnostics = ExtractionDiagnostics("linear")
+
+        resolve_linear_container_schema(structural_only, diagnostics)
+
+        warning_codes = [warning.code for warning in diagnostics.warnings]
+        self.assertIn("adapter_structural_match_only", warning_codes)
+
+    def test_builtin_adapters_reach_type_affine_confidence_on_canonical_layouts(self):
+        """Drift canary: every builtin adapter must be type-affine for the
+        canonical layout it documents, so a pattern/candidate rename cannot
+        silently downgrade real matches to structural-only."""
+
+        from LLDB_Formatters.schema import builtin_adapters
+        from LLDB_Formatters.schema.adapter_resolution import _select_value_adapter
+
+        catalog = {
+            "list": builtin_adapters.LINEAR_CONTAINER_ADAPTERS,
+            "node": builtin_adapters.LINEAR_NODE_ADAPTERS
+            + builtin_adapters.TREE_NODE_ADAPTERS,
+            "tree": builtin_adapters.TREE_CONTAINER_ADAPTERS,
+            "graph": builtin_adapters.GRAPH_CONTAINER_ADAPTERS
+            + builtin_adapters.GRAPH_NODE_ADAPTERS,
+        }
+        for family_token, adapters in catalog.items():
+            for adapter in adapters:
+                children = {
+                    candidates[0]: MockSBValue(1, name=candidates[0])
+                    for candidates in adapter.roles.values()
+                }
+                canonical = MockSBValue(
+                    children=children,
+                    type_name=f"My{family_token.capitalize()}<int>",
+                )
+                match = _select_value_adapter(canonical, (adapter,))
+                self.assertIsNotNone(
+                    match, msg=f"Adapter '{adapter.name}' rejected its own layout."
+                )
+                self.assertIn(
+                    match["confidence"],
+                    {"high", "exact"},
+                    msg=(
+                        f"Adapter '{adapter.name}' no longer matches type "
+                        f"'My{family_token.capitalize()}<int>' by name; its "
+                        "type_name_patterns drifted."
+                    ),
+                )
+
+    def test_reset_registered_adapters_drops_plugin_registrations(self):
+        """Ensure plugin-registered adapters can be dropped without a reimport."""
+
+        from LLDB_Formatters.schema import adapters, builtin_adapters
+        from LLDB_Formatters.schema.adapter_types import AdapterDefinition
+
+        plugin_adapter = AdapterDefinition(
+            name="test_only_linear_container",
+            roles={"head": ("custom_head",)},
+            required_roles=("head",),
+            type_name_patterns=(r"testonly",),
+        )
+        try:
+            adapters.register_linear_container_adapter(
+                plugin_adapter, source_plugin="test-plugin"
+            )
+            self.assertIn(
+                "test_only_linear_container",
+                [a.name for a in adapters.LINEAR_CONTAINER_ADAPTERS],
+            )
+        finally:
+            adapters.reset_registered_adapters()
+
+        self.assertEqual(
+            adapters.LINEAR_CONTAINER_ADAPTERS,
+            builtin_adapters.LINEAR_CONTAINER_ADAPTERS,
+        )
 
     def test_unmatched_tree_container_schema_does_not_select_arbitrary_adapter(self):
         """Ensure unknown tree layouts do not select an arbitrary schema adapter."""

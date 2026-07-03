@@ -141,7 +141,33 @@ def register_graph_node_adapter(adapter_definition, source_plugin=None):
     return adapter
 
 
-def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_result=None):
+def reset_registered_adapters():
+    """Restore every adapter registry to the builtin catalog.
+
+    Plugin registration appends to the module-level registries, which persist
+    for the whole debugger session. Tests and plugin reloads use this to drop
+    plugin-provided adapters without reimporting the package. Note that only
+    the registries in this module are authoritative: the tuples in
+    ``builtin_adapters`` are never mutated and are safe to restore from.
+    """
+
+    global LINEAR_CONTAINER_ADAPTERS, LINEAR_NODE_ADAPTERS
+    global TREE_CONTAINER_ADAPTERS, TREE_NODE_ADAPTERS
+    global GRAPH_CONTAINER_ADAPTERS, GRAPH_NODE_ADAPTERS
+
+    from . import builtin_adapters
+
+    LINEAR_CONTAINER_ADAPTERS = builtin_adapters.LINEAR_CONTAINER_ADAPTERS
+    LINEAR_NODE_ADAPTERS = builtin_adapters.LINEAR_NODE_ADAPTERS
+    TREE_CONTAINER_ADAPTERS = builtin_adapters.TREE_CONTAINER_ADAPTERS
+    TREE_NODE_ADAPTERS = builtin_adapters.TREE_NODE_ADAPTERS
+    GRAPH_CONTAINER_ADAPTERS = builtin_adapters.GRAPH_CONTAINER_ADAPTERS
+    GRAPH_NODE_ADAPTERS = builtin_adapters.GRAPH_NODE_ADAPTERS
+
+
+def _record_resolutions(
+    diagnostics, adapter, matched_fields, role_names, probe_result=None
+):
     """Forward adapter field matches to the shared diagnostics collector."""
 
     if diagnostics is None or adapter is None:
@@ -160,6 +186,16 @@ def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_
             "adapter_confidence",
             f"Matched adapter '{adapter.name}' with {probe_result.confidence.value} confidence.",
         )
+        # A structural-only match means the value's fields fit but its type
+        # name did not: the exact situation where an unrelated type can be
+        # claimed by a formatter. Surface it as a warning, not a note, so
+        # `formatter_explain` and the diag suffix make the risk visible.
+        if not probe_result.type_name_matched and hasattr(diagnostics, "warn"):
+            diagnostics.warn(
+                "adapter_structural_match_only",
+                f"Adapter '{adapter.name}' matched by field layout only; "
+                "the type name did not match any adapter pattern.",
+            )
 
     for role, candidates in adapter.roles.items():
         diagnostics.record_resolution(
@@ -172,7 +208,10 @@ def _record_resolutions(diagnostics, adapter, matched_fields, role_names, probe_
 def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerSchema:
     """Resolve the storage schema for a supported linear container value."""
 
-    match = _select_value_adapter(value, LINEAR_CONTAINER_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_value_adapter(value, LINEAR_CONTAINER_ADAPTERS)
+        or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -187,6 +226,7 @@ def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerS
     )
     return LinearContainerSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         head_field=match["matched_fields"].get("head"),
         tail_field=match["matched_fields"].get("tail"),
         size_field=match["matched_fields"].get("size"),
@@ -199,7 +239,10 @@ def resolve_linear_container_schema(value, diagnostics=None) -> LinearContainerS
 def resolve_linear_node_schema(value_or_type, diagnostics=None) -> LinearNodeSchema:
     """Resolve the node schema for a supported linear structure layout."""
 
-    match = _select_node_adapter(value_or_type, LINEAR_NODE_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_node_adapter(value_or_type, LINEAR_NODE_ADAPTERS)
+        or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -210,6 +253,7 @@ def resolve_linear_node_schema(value_or_type, diagnostics=None) -> LinearNodeSch
     )
     return LinearNodeSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         value_field=match["matched_fields"].get("value"),
         next_field=match["matched_fields"].get("next"),
         prev_field=match["matched_fields"].get("prev"),
@@ -219,7 +263,9 @@ def resolve_linear_node_schema(value_or_type, diagnostics=None) -> LinearNodeSch
 def resolve_tree_container_schema(value, diagnostics=None) -> TreeContainerSchema:
     """Resolve the storage schema for a supported tree container value."""
 
-    match = _select_value_adapter(value, TREE_CONTAINER_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_value_adapter(value, TREE_CONTAINER_ADAPTERS) or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -230,6 +276,7 @@ def resolve_tree_container_schema(value, diagnostics=None) -> TreeContainerSchem
     )
     return TreeContainerSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         root_field=match["matched_fields"].get("root"),
         size_field=match["matched_fields"].get("size"),
         root_ptr=match["matched_children"].get("root"),
@@ -240,7 +287,10 @@ def resolve_tree_container_schema(value, diagnostics=None) -> TreeContainerSchem
 def resolve_tree_node_schema(value_or_type, diagnostics=None) -> TreeNodeSchema:
     """Resolve the node schema for a supported binary or n-ary tree layout."""
 
-    match = _select_node_adapter(value_or_type, TREE_NODE_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_node_adapter(value_or_type, TREE_NODE_ADAPTERS)
+        or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -256,6 +306,7 @@ def resolve_tree_node_schema(value_or_type, diagnostics=None) -> TreeNodeSchema:
     )
     return TreeNodeSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         value_field=match["matched_fields"].get("value"),
         left_field=match["matched_fields"].get("left"),
         right_field=match["matched_fields"].get("right"),
@@ -266,7 +317,9 @@ def resolve_tree_node_schema(value_or_type, diagnostics=None) -> TreeNodeSchema:
 def resolve_graph_container_schema(value, diagnostics=None) -> GraphContainerSchema:
     """Resolve the storage schema for a supported graph container value."""
 
-    match = _select_value_adapter(value, GRAPH_CONTAINER_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_value_adapter(value, GRAPH_CONTAINER_ADAPTERS) or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -281,6 +334,7 @@ def resolve_graph_container_schema(value, diagnostics=None) -> GraphContainerSch
     )
     return GraphContainerSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         nodes_field=match["matched_fields"].get("nodes"),
         node_count_field=match["matched_fields"].get("node_count"),
         edge_count_field=match["matched_fields"].get("edge_count"),
@@ -293,7 +347,10 @@ def resolve_graph_container_schema(value, diagnostics=None) -> GraphContainerSch
 def resolve_graph_node_schema(value_or_type, diagnostics=None) -> GraphNodeSchema:
     """Resolve the node schema for a supported graph node layout."""
 
-    match = _select_node_adapter(value_or_type, GRAPH_NODE_ADAPTERS) or _empty_adapter_match()
+    match = (
+        _select_node_adapter(value_or_type, GRAPH_NODE_ADAPTERS)
+        or _empty_adapter_match()
+    )
     adapter = match["adapter"]
     _record_resolutions(
         diagnostics,
@@ -304,6 +361,7 @@ def resolve_graph_node_schema(value_or_type, diagnostics=None) -> GraphNodeSchem
     )
     return GraphNodeSchema(
         adapter_name=adapter.name if adapter else None,
+        confidence=match.get("confidence", "none"),
         value_field=match["matched_fields"].get("value"),
         neighbors_field=match["matched_fields"].get("neighbors"),
     )

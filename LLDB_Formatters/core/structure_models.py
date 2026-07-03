@@ -11,6 +11,8 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import TypeAlias
 
