@@ -68,3 +68,33 @@ jobs:
 
       - name: Capture benchmark smoke baseline
         run: just bench
+
+  lldb-abi-parity:
+    name: LLDB ABI Parity (Linux libc++/libstdc++)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install just
+        uses: extractions/setup-just@v2
+
+      - name: Install LLDB and C++ standard libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lldb clang g++ libc++-dev libc++abi-dev
+
+      - name: Compile Python sources
+        run: just compile
+
+      - name: Run LLDB vector ABI parity check
+        env:
+          PRETTY_LLDB_EXPECT_REAL_LLDB: "1"
+          PRETTY_LLDB_REQUIRED_VECTOR_ABIS: "libcxx,libstdcxx"
+        run: just test-abi

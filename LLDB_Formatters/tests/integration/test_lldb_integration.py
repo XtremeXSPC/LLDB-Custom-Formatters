@@ -13,6 +13,7 @@ Version: 0.5.0.dev0
 
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +37,8 @@ from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 ALGODATASTRUCT_ROOT = Path(
     os.environ.get("ALGODATASTRUCT_ROOT", "/Volumes/LCS.Data/AlgoDataStruct")
 )
+REQUIRED_VECTOR_ABIS_ENV = "PRETTY_LLDB_REQUIRED_VECTOR_ABIS"
+_VECTOR_DATA_ADDRESS_RE = re.compile(r"data = 0x[0-9a-fA-F]+")
 
 
 class TestLLDBIntegrationHelpers(unittest.TestCase):
@@ -83,6 +86,26 @@ class TestLLDBIntegrationHelpers(unittest.TestCase):
         with patch.dict(os.environ, {EXPECT_REAL_LLDB_ENV: "1"}, clear=False):
             with self.assertRaises(AssertionError):
                 skip_or_fail_lldb_environment("debugserver unavailable")
+
+    def test_required_vector_abis_are_parsed_from_environment(self):
+        """Ensure CI can declare the vector ABI families it expects to exercise."""
+
+        with patch.dict(
+            os.environ,
+            {REQUIRED_VECTOR_ABIS_ENV: "libcxx, libstdcxx"},
+            clear=False,
+        ):
+            self.assertEqual(_required_vector_abis(), {"libcxx", "libstdcxx"})
+
+    def test_vector_summary_normalization_removes_process_addresses(self):
+        """Ensure cross-ABI summary comparisons ignore process-specific addresses."""
+
+        summary = "size = 4, capacity = 4, data = 0xabc123, [1, 2, 3, 4]"
+
+        self.assertEqual(
+            _normalize_vector_summary(summary),
+            "size = 4, capacity = 4, data = <address>, [1, 2, 3, 4]",
+        )
 
 
 def _mock_list_canary_observations():
@@ -149,6 +172,31 @@ def _mock_list_canary_observations():
         "summary": linear_container_summary_provider(value, {}),
         "type_name": raw_value.GetTypeName(),
     }
+
+
+def _required_vector_abis():
+    """Return vector ABI families that must be observed in this test run."""
+
+    return {
+        abi.strip()
+        for abi in os.environ.get(REQUIRED_VECTOR_ABIS_ENV, "").split(",")
+        if abi.strip()
+    }
+
+
+def _extract_vector_summary(output):
+    """Return the formatter summary fragment for `my_vector` from LLDB output."""
+
+    for line in output.splitlines():
+        if "my_vector =" in line and "size = 4" in line:
+            return line.partition("my_vector =")[2].strip()
+    raise AssertionError(f"Could not find my_vector summary in LLDB output:\n{output}")
+
+
+def _normalize_vector_summary(summary):
+    """Remove process-specific addresses from vector summaries for ABI parity."""
+
+    return _VECTOR_DATA_ADDRESS_RE.sub("data = <address>", summary)
 
 
 class TestLLDBIntegration(unittest.TestCase):
@@ -344,6 +392,7 @@ class TestLLDBIntegration(unittest.TestCase):
 
         exercised = 0
         observed_abis = set()
+        normalized_summaries_by_abi = {}
         for variant in variants:
             try:
                 binary_path = build_fixture("lldb_smoke.cpp", compiler_variant=variant)
@@ -372,12 +421,48 @@ class TestLLDBIntegration(unittest.TestCase):
                     )
 
                 observed_abis.add(abi_family)
+                normalized_summary = _normalize_vector_summary(
+                    _extract_vector_summary(output)
+                )
+                previous_summary = normalized_summaries_by_abi.setdefault(
+                    abi_family,
+                    normalized_summary,
+                )
+                self.assertEqual(
+                    normalized_summary,
+                    previous_summary,
+                    msg=f"Vector summary drifted between variants for ABI '{abi_family}'.",
+                )
                 exercised += 1
 
         if exercised == 0:
             raise unittest.SkipTest("No ABI-specific compiler variants could be built.")
 
         self.assertTrue(observed_abis)
+        required_abis = _required_vector_abis()
+        missing_abis = required_abis - observed_abis
+        self.assertFalse(
+            missing_abis,
+            msg=(
+                "Required vector ABI families were not observed: "
+                f"{sorted(missing_abis)}. Observed: {sorted(observed_abis)}."
+            ),
+        )
+
+        if len(normalized_summaries_by_abi) > 1:
+            baseline_abi, baseline_summary = next(
+                iter(sorted(normalized_summaries_by_abi.items()))
+            )
+            for abi_family, summary in sorted(normalized_summaries_by_abi.items()):
+                self.assertEqual(
+                    summary,
+                    baseline_summary,
+                    msg=(
+                        "Vector summary differs across ABI families: "
+                        f"{baseline_abi}={baseline_summary!r}, "
+                        f"{abi_family}={summary!r}."
+                    ),
+                )
 
     def test_smart_list_summary_uses_real_lldb_values(self):
         """Ensure smart-pointer-backed lists render correctly in real LLDB."""

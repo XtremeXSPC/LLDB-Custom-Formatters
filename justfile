@@ -37,6 +37,10 @@ test:
 test-int:
     {{python}} -m unittest -v {{root}}.tests.integration.test_lldb_integration
 
+# Run the focused LLDB vector ABI parity check.
+test-abi:
+    {{python}} -m unittest -v {{root}}.tests.integration.test_lldb_integration.TestLLDBIntegration.test_available_vector_abi_variants_report_supported_layouts
+
 # Run every test, integration included (integration self-skips without lldb).
 test-all:
     {{python}} -m unittest discover -s {{root}}/tests -t . -p 'test_*.py'
