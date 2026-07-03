@@ -78,8 +78,21 @@ jobs:
         run: just bench
 
   lldb-abi-parity:
-    name: LLDB ABI Parity (Linux libc++/libstdc++)
+    name: LLDB ABI Parity (Linux ${{ matrix.lldb.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lldb:
+          # Distro-default LLDB from the runner image plus a pinned llvm.org
+          # release, so a formatter regression tied to one LLDB generation
+          # (regex engine, embedded Python, summary plumbing) surfaces in CI.
+          - name: distro-default
+            executable: lldb
+            install: ""
+          - name: llvm-20
+            executable: lldb-20
+            install: "20"
 
     steps:
       - name: Check out repository
@@ -96,12 +109,22 @@ jobs:
       - name: Install LLDB and C++ standard libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y lldb clang g++ libc++-dev libc++abi-dev
+          sudo apt-get install -y clang g++ libc++-dev libc++abi-dev
+          if [ -n "${{ matrix.lldb.install }}" ]; then
+            wget -q https://apt.llvm.org/llvm.sh
+            chmod +x llvm.sh
+            sudo ./llvm.sh "${{ matrix.lldb.install }}"
+            sudo apt-get install -y "lldb-${{ matrix.lldb.install }}" \
+              "python3-lldb-${{ matrix.lldb.install }}"
+          else
+            sudo apt-get install -y lldb
+          fi
 
       - name: Record LLDB toolchain versions
         run: |
-          lldb --version | tee -a "$GITHUB_STEP_SUMMARY"
-          lldb -b -Q -o "script import sys; print('LLDB embedded Python:', sys.version)" \
+          "${{ matrix.lldb.executable }}" --version | tee -a "$GITHUB_STEP_SUMMARY"
+          "${{ matrix.lldb.executable }}" -b -Q \
+            -o "script import sys; print('LLDB embedded Python:', sys.version)" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Compile Python sources
@@ -111,4 +134,5 @@ jobs:
         env:
           PRETTY_LLDB_EXPECT_REAL_LLDB: "1"
           PRETTY_LLDB_REQUIRED_VECTOR_ABIS: "libcxx,libstdcxx"
+          PRETTY_LLDB_LLDB: ${{ matrix.lldb.executable }}
         run: just test-abi

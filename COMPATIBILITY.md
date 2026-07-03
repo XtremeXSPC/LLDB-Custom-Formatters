@@ -25,9 +25,10 @@ line. Only environments with direct validation should be marked as `Supported`.
 | Compiler / ABI probing      | `clang++-default`               | Supported | `available_compiler_variants()` local probe          | Canonical default compiler variant discovered by the integration harness.                                             |
 | Compiler / ABI probing      | `clang++-libcxx`                | Supported | `available_compiler_variants()` local probe          | Explicit libc++ variant discovered and exercised by ABI-aware tests.                                                  |
 | CodeLLDB HTML display path  | VS Code / CodeLLDB              | Partial   | Implementation + unit coverage                       | Automated end-to-end IDE validation is still missing.                                                                 |
-| Terminal browser fallback   | Standard terminal LLDB          | Partial   | Implementation + unit coverage                       | Browser-open behavior is not yet asserted in automation.                                                              |
+| Terminal browser fallback   | Standard terminal LLDB          | Supported | Batch-mode LLDB integration test (July 3, 2026)      | Asserts the fallback message, the `webbrowser.open` hand-off URL, and the self-contained exported HTML document.      |
 | Linux / Windows LLDB        | Non-macOS debugger environments | Planned   | No direct validation yet                             | Candidate future matrix expansion after the macOS canonical lane is stable.                                           |
 | Multi-version CI            | GitHub Actions unit matrix      | Planned   | Workflow added in Sprint 5                           | Becomes `Supported` once the workflow has executed successfully.                                                      |
+| Multi-LLDB CI               | Linux distro LLDB + llvm.org 20 | Planned   | ABI parity job matrixed over LLDB toolchains         | Becomes `Supported` once both matrix legs have executed successfully.                                                 |
 
 ## Local-Only Lanes
 

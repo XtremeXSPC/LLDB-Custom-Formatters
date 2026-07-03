@@ -723,6 +723,42 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn('label="3: 3"', dot_content)
         self.assertIn("->", dot_content)
 
+    def test_weblist_browser_fallback_exports_selfcontained_html(self):
+        """Ensure the terminal fallback writes and opens a real HTML document."""
+
+        capture_file = (
+            Path(tempfile.mkdtemp(prefix="weblist-fallback-", dir=RUNTIME_ROOT))
+            / "opened_url.txt"
+        )
+        browser_stub = (
+            "script import webbrowser, pathlib; "
+            "webbrowser.open = lambda url, *args, **kwargs: "
+            f"bool(pathlib.Path({str(capture_file)!r}).write_text(url, encoding='utf-8'))"
+        )
+        output = self._run_commands([browser_stub, "weblist my_list"])
+
+        self.assertIn("Falling back to a web browser", output)
+        self.assertIn("Successfully exported visualizer to", output)
+        self.assertTrue(
+            capture_file.exists(),
+            "Expected the fallback to hand a URL to webbrowser.open.",
+        )
+
+        opened_url = capture_file.read_text(encoding="utf-8")
+        self.assertTrue(opened_url.startswith("file://"), opened_url)
+        html_path = Path(opened_url[len("file://") :])
+        self.assertTrue(html_path.exists(), f"Expected HTML file at {html_path}.")
+
+        html_document = html_path.read_text(encoding="utf-8")
+        for node_value in ("10", "20", "30"):
+            self.assertIn(node_value, html_document)
+        self.assertIn('<script type="text/javascript">', html_document)
+        self.assertNotIn(
+            "script src",
+            html_document,
+            "The fallback document must inline every asset.",
+        )
+
 
 class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
     """Verify the AlgoDataStruct plugin against real LLDB values when available."""

@@ -69,6 +69,9 @@ def find_compilers():
 def find_lldb():
     """Locate the LLDB executable used by integration tests."""
 
+    override = os.environ.get("PRETTY_LLDB_LLDB")
+    if override:
+        return _tool_path([override])
     return _tool_path(["lldb"])
 
 
@@ -232,7 +235,9 @@ def build_fixture(
         include_flags.extend(["-I", str(include_dir)])
     source_path = FIXTURES_DIR / fixture_name
     RUNTIME_ROOT.mkdir(parents=True, exist_ok=True)
-    build_prefix = f"fixture-{compiler_variant.name}-" if compiler_variant else "fixture-"
+    build_prefix = (
+        f"fixture-{compiler_variant.name}-" if compiler_variant else "fixture-"
+    )
     build_dir = Path(tempfile.mkdtemp(prefix=build_prefix, dir=RUNTIME_ROOT))
     binary_path = build_dir / source_path.stem
 
