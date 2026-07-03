@@ -15,8 +15,10 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from LLDB_Formatters.tests.support.lldb_integration import (
+    EXPECT_REAL_LLDB_ENV,
     RUNTIME_ROOT,
     available_compiler_variants,
     build_fixture,
@@ -24,6 +26,7 @@ from LLDB_Formatters.tests.support.lldb_integration import (
     classify_vector_abi_from_output,
     require_lldb_batch_launch,
     run_lldb_batch,
+    skip_or_fail_lldb_environment,
     strip_ansi,
 )
 
@@ -64,6 +67,20 @@ class TestLLDBIntegrationHelpers(unittest.TestCase):
 
         self.assertIsNone(classify_lldb_environment_failure("error: formatter failed"))
 
+    def test_lldb_environment_failures_skip_when_real_lldb_is_not_required(self):
+        """Ensure local sandbox limitations remain normal integration skips."""
+
+        with patch.dict(os.environ, {EXPECT_REAL_LLDB_ENV: ""}, clear=False):
+            with self.assertRaises(unittest.SkipTest):
+                skip_or_fail_lldb_environment("debugserver unavailable")
+
+    def test_lldb_environment_failures_fail_when_real_lldb_is_required(self):
+        """Ensure canonical CI cannot pass when real LLDB checks disappear."""
+
+        with patch.dict(os.environ, {EXPECT_REAL_LLDB_ENV: "1"}, clear=False):
+            with self.assertRaises(AssertionError):
+                skip_or_fail_lldb_environment("debugserver unavailable")
+
 
 class TestLLDBIntegration(unittest.TestCase):
     """Verify end-to-end formatter behavior inside real LLDB sessions."""
@@ -75,9 +92,11 @@ class TestLLDBIntegration(unittest.TestCase):
         try:
             cls.binary_path = build_fixture("lldb_smoke.cpp")
         except FileNotFoundError as error:
-            raise unittest.SkipTest(f"LLDB integration fixture setup failed: {error}")
+            skip_or_fail_lldb_environment(
+                f"LLDB integration fixture setup failed: {error}"
+            )
         except RuntimeError as error:
-            raise unittest.SkipTest(str(error))
+            skip_or_fail_lldb_environment(str(error))
         require_lldb_batch_launch(cls.binary_path)
 
     def _run_commands(self, commands):
@@ -93,7 +112,7 @@ class TestLLDBIntegration(unittest.TestCase):
         if result.returncode != 0:
             skip_reason = classify_lldb_environment_failure(combined_output)
             if skip_reason:
-                raise unittest.SkipTest(skip_reason)
+                skip_or_fail_lldb_environment(skip_reason)
         self.assertEqual(
             result.returncode,
             0,
@@ -404,7 +423,7 @@ class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
         if result.returncode != 0:
             skip_reason = classify_lldb_environment_failure(combined_output)
             if skip_reason:
-                raise unittest.SkipTest(skip_reason)
+                skip_or_fail_lldb_environment(skip_reason)
         self.assertEqual(
             result.returncode,
             0,

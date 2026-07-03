@@ -23,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = REPO_ROOT / "LLDB_Formatters"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 RUNTIME_ROOT = REPO_ROOT / ".tmp" / "lldb_integration"
+EXPECT_REAL_LLDB_ENV = "PRETTY_LLDB_EXPECT_REAL_LLDB"
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,23 @@ def find_lldb():
     """Locate the LLDB executable used by integration tests."""
 
     return _tool_path(["lldb"])
+
+
+def real_lldb_required():
+    """Return whether this test run must execute real LLDB assertions."""
+
+    value = os.environ.get(EXPECT_REAL_LLDB_ENV, "")
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+def skip_or_fail_lldb_environment(reason):
+    """Skip locally, or fail when the runner declares real LLDB is required."""
+
+    if real_lldb_required():
+        raise AssertionError(
+            f"Real LLDB integration is required but unavailable: {reason}"
+        )
+    raise unittest.SkipTest(reason)
 
 
 def integration_environment():
@@ -202,7 +220,9 @@ def build_fixture(
 
     compiler = compiler_variant.compiler if compiler_variant else find_compiler()
     if not compiler:
-        raise unittest.SkipTest("C++ compiler not available for LLDB integration tests.")
+        skip_or_fail_lldb_environment(
+            "C++ compiler not available for LLDB integration tests."
+        )
 
     compiler_flags = list(compiler_variant.extra_flags) if compiler_variant else []
     if extra_flags:
@@ -247,7 +267,7 @@ def run_lldb_batch(binary_path, commands, pre_import_commands=None):
 
     lldb_path = find_lldb()
     if not lldb_path:
-        raise unittest.SkipTest("LLDB not available for integration tests.")
+        skip_or_fail_lldb_environment("LLDB not available for integration tests.")
 
     lldb_cmd = [
         lldb_path,
@@ -304,7 +324,7 @@ def require_lldb_batch_launch(binary_path, pre_import_commands=None):
 
     skip_reason = classify_lldb_environment_failure(combined_output)
     if skip_reason:
-        raise unittest.SkipTest(skip_reason)
+        skip_or_fail_lldb_environment(skip_reason)
 
 
 def classify_vector_abi_from_output(text):
