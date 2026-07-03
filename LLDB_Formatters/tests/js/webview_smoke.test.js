@@ -306,6 +306,111 @@ function testLiveUpdateGuard() {
   delete context.acquireVsCodeApi;
 }
 
+// ----- Shared panel controller (selection, search, live re-sync) ----- //
+async function testPanelController() {
+  for (const id of [
+    'node-details',
+    'connected-nodes',
+    'connected-list',
+    'search-input',
+    'search-count',
+    'metrics',
+  ]) {
+    context.__elements.set(id, makeElement(id));
+  }
+  context.acquireVsCodeApi = function acquireVsCodeApi() {
+    return {};
+  };
+
+  const summary = await run(
+    context,
+    `(async () => {
+      const calls = [];
+      let items = [
+        { id: 'a', value: 'alpha', address: '0x1' },
+        { id: 'b', value: 'beta', address: '0x2' },
+      ];
+      const view = {
+        render: (payload) => calls.push('render:' + payload.version),
+        update: (payload) => calls.push('update:' + payload.version),
+        select: (id) => calls.push('select:' + id),
+        clearSelection: () => calls.push('clearSelection'),
+        setSearch: (ids) => calls.push('setSearch:' + ids.join(',')),
+      };
+      const controller = createPanelController(view, {
+        viewKey: 'stub',
+        pngName: 'stub.png',
+        jsonName: 'stub.json',
+        jsonData: (payload) => ({ version: payload.version }),
+        items: () => items,
+        emptyRelationsHint: 'nothing linked',
+        metricsRows: (payload) => [['Version', payload.version]],
+        detailRows: (item) => 'detail:' + item.id,
+        relationsHtml: (id) => (id === 'a' ? 'relations:a' : ''),
+      });
+      controller.start({ version: 1 });
+
+      controller.selectItem('a');
+      const afterSelect = {
+        detail: document.getElementById('node-details').innerHTML,
+        relations: document.getElementById('connected-list').innerHTML,
+      };
+
+      controller.search('bet');
+      const searchCount = document.getElementById('search-count').textContent;
+
+      // Live update keeping the selection: panels re-sync to the new payload.
+      items = [{ id: 'a', value: 'alpha-v2', address: '0x1' }];
+      await __windowListeners.message({
+        data: { type: 'pretty-lldb/update', view: 'stub', version: 2 },
+      });
+      const afterUpdate = {
+        metrics: document.getElementById('metrics').innerHTML,
+        detail: document.getElementById('node-details').innerHTML,
+        exported: JSON.stringify(controller.getPayload().version),
+      };
+
+      // Live update dropping the selection: the panels must hide.
+      items = [{ id: 'b', value: 'beta', address: '0x2' }];
+      await __windowListeners.message({
+        data: { type: 'pretty-lldb/update', view: 'stub', version: 3 },
+      });
+      const nodeInfoHidden =
+        document.getElementById('node-info') === null ||
+        document.getElementById('node-info').style.display === 'none';
+
+      controller.clearSelection();
+      return {
+        calls,
+        afterSelect,
+        searchCount,
+        afterUpdate,
+        nodeInfoHidden,
+        searchCleared: document.getElementById('search-input').value,
+      };
+    })()`
+  );
+
+  const result = plain(summary);
+  assert.deepEqual(result.afterSelect, {
+    detail: 'detail:a',
+    relations: 'relations:a',
+  });
+  assert.equal(result.searchCount, '1 match');
+  assert(result.calls.includes('render:1'));
+  assert(result.calls.includes('select:a'));
+  assert(result.calls.includes('setSearch:b'));
+  assert(result.calls.includes('update:2'));
+  assert(result.calls.includes('update:3'));
+  assert(result.calls.includes('clearSelection'));
+  assert(result.afterUpdate.metrics.includes('Version'));
+  assert.equal(result.afterUpdate.detail, 'detail:a');
+  assert.equal(result.afterUpdate.exported, '2');
+  assert.equal(result.nodeInfoHidden, true);
+  assert.equal(result.searchCleared, '');
+  delete context.acquireVsCodeApi;
+}
+
 // ----- Startup dependency check ----- //
 function testDependencyCheck() {
   // d3 is absent in this harness (ELK is loaded), so exactly d3 must be
@@ -327,6 +432,7 @@ function testDependencyCheck() {
 async function main() {
   await testGraphScene();
   testLiveUpdateGuard();
+  await testPanelController();
   testDependencyCheck();
   console.log('webview smoke tests passed');
 }

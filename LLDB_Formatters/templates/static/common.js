@@ -374,6 +374,130 @@ function createTraversalController(view, options = {}) {
   return { play, pause, step, stop, bindSpeed, isPlaying: () => state.playing };
 }
 
+/* =====----- SHARED PANEL CONTROLLER ----------------------------------===== */
+
+// Orchestration skeleton shared by all four visualizer controllers: selection
+// state, the inspection panels, value search, optional traversal wiring, the
+// standard controls, and live-update re-sync. Each controller supplies only
+// its view-specific pieces through `config`:
+//   viewKey            live-update channel key ('list', 'tree', ...)
+//   pngName/jsonName   export file names
+//   jsonData(payload)  object serialized by the JSON export button
+//   items()            ordered selectable items (each with `.id`)
+//   metricsRows(payload)  `[label, value]` pairs, or null to skip
+//   detailRows(item)   HTML rows for the selected-item panel
+//   relationsHtml(id)  HTML for the connected-items panel ('' -> hint)
+//   emptyRelationsHint hint text when relationsHtml returns nothing
+//   searchFields       optional accessor list for runValueSearch
+//   traversal          optional traversal controller (bound and stopped here)
+//   onMessage(message) optional pre-update hook for live refreshes
+function createPanelController(view, config) {
+  let payload = null;
+  let selectedId = null;
+
+  function renderMetrics() {
+    const rows = config.metricsRows(payload);
+    if (rows) renderMetricsRows(rows);
+  }
+
+  function renderSelectedItem(item) {
+    const details = document.getElementById('node-details');
+    if (!details) return;
+    details.innerHTML = config.detailRows(item);
+    showPanel('node-info');
+  }
+
+  function renderRelations(id) {
+    const box = document.getElementById('connected-nodes');
+    const list = document.getElementById('connected-list');
+    if (!box || !list) return;
+    list.innerHTML =
+      config.relationsHtml(id) || `<em class="hint-text">${config.emptyRelationsHint}</em>`;
+    box.style.display = 'block';
+  }
+
+  function selectItem(id) {
+    if (config.traversal) config.traversal.stop();
+    const item = config.items().find((entry) => entry.id === id);
+    if (!item) return;
+    selectedId = id;
+    view.select(id);
+    renderSelectedItem(item);
+    renderRelations(id);
+  }
+
+  function clearSelection() {
+    if (config.traversal) config.traversal.stop();
+    selectedId = null;
+    view.clearSelection();
+    view.setSearch([]);
+    const box = document.getElementById('search-input');
+    if (box) box.value = '';
+    setSearchCount(null);
+    hidePanel('node-info');
+    hidePanel('connected-nodes');
+  }
+
+  function search(query) {
+    const matches = runValueSearch(config.items(), query, config.searchFields);
+    if (matches === null) {
+      view.setSearch([]);
+      setSearchCount(null);
+      return;
+    }
+    view.setSearch(matches.map((item) => item.id));
+    setSearchCount(matches.length);
+  }
+
+  function start(initialPayload) {
+    payload = initialPayload;
+    view.render(payload);
+    renderMetrics();
+
+    installStandardControls(view, {
+      pngName: config.pngName,
+      jsonName: config.jsonName,
+      jsonData: () => config.jsonData(payload),
+      onClear: clearSelection,
+      onSearch: search,
+    });
+    if (config.traversal) {
+      bindControl('btn-play', 'click', config.traversal.play);
+      bindControl('btn-step', 'click', config.traversal.step);
+      bindControl('btn-stop', 'click', config.traversal.stop);
+      config.traversal.bindSpeed();
+    }
+
+    registerLiveUpdates(config.viewKey, async (message) => {
+      payload = message;
+      if (config.onMessage) config.onMessage(message);
+      // The graph view relayouts asynchronously (ELK); await so the panel
+      // re-sync below reads the refreshed scene instead of the stale one.
+      await view.update(message);
+      renderMetrics();
+      const current = selectedId && config.items().find((entry) => entry.id === selectedId);
+      if (current) {
+        renderSelectedItem(current);
+        renderRelations(selectedId);
+      } else {
+        selectedId = null;
+        hidePanel('node-info');
+        hidePanel('connected-nodes');
+      }
+      search(document.getElementById('search-input')?.value || '');
+    });
+  }
+
+  return {
+    start,
+    selectItem,
+    clearSelection,
+    search,
+    renderMetrics,
+    getPayload: () => payload,
+  };
+}
+
 /* =====----- ICON INJECTION -------------------------------------------===== */
 
 /**
