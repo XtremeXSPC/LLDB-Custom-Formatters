@@ -11,12 +11,14 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from LLDB_Formatters.formatters.linear import linear_container_summary_provider
 from LLDB_Formatters.tests.support.lldb_integration import (
     EXPECT_REAL_LLDB_ENV,
     RUNTIME_ROOT,
@@ -29,6 +31,7 @@ from LLDB_Formatters.tests.support.lldb_integration import (
     skip_or_fail_lldb_environment,
     strip_ansi,
 )
+from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
 
 ALGODATASTRUCT_ROOT = Path(
     os.environ.get("ALGODATASTRUCT_ROOT", "/Volumes/LCS.Data/AlgoDataStruct")
@@ -80,6 +83,72 @@ class TestLLDBIntegrationHelpers(unittest.TestCase):
         with patch.dict(os.environ, {EXPECT_REAL_LLDB_ENV: "1"}, clear=False):
             with self.assertRaises(AssertionError):
                 skip_or_fail_lldb_environment("debugserver unavailable")
+
+
+def _mock_list_canary_observations():
+    """Return load-bearing observations for the mock LLDB list scenario."""
+
+    null_next = MockSBValue(
+        0,
+        is_pointer=True,
+        name="next",
+        type_name="MyListNode<int> *",
+    )
+    node3 = MockSBValue(
+        children={
+            "value": MockSBValue(30, name="value", type_name="int"),
+            "next": null_next,
+        },
+        name="node3",
+        type_name="MyListNode<int>",
+    )
+    node2 = MockSBValue(
+        children={
+            "value": MockSBValue(20, name="value", type_name="int"),
+            "next": MockSBValue(
+                pointee=node3,
+                name="next",
+                type_name="MyListNode<int> *",
+            ),
+        },
+        name="node2",
+        type_name="MyListNode<int>",
+    )
+    node1 = MockSBValue(
+        children={
+            "value": MockSBValue(10, name="value", type_name="int"),
+            "next": MockSBValue(
+                pointee=node2,
+                name="next",
+                type_name="MyListNode<int> *",
+            ),
+        },
+        name="node1",
+        type_name="MyListNode<int>",
+    )
+    value = MockSBValue(
+        children={
+            "head": MockSBValue(
+                pointee=node1,
+                name="head",
+                type_name="MyListNode<int> *",
+            ),
+            "size": MockSBValue(3, name="size", type_name="std::size_t"),
+        },
+        name="my_list",
+        type_name="MyList<int>",
+    )
+    raw_value = value.GetNonSyntheticValue()
+    head = raw_value.GetChildMemberWithName("head")
+    head_node = head.Dereference()
+
+    return {
+        "child_count": raw_value.GetNumChildren(),
+        "head_is_nonnull": head.GetValueAsUnsigned() != 0,
+        "head_value": head_node.GetChildMemberWithName("value").GetValue(),
+        "summary": linear_container_summary_provider(value, {}),
+        "type_name": raw_value.GetTypeName(),
+    }
 
 
 class TestLLDBIntegration(unittest.TestCase):
@@ -161,6 +230,44 @@ class TestLLDBIntegration(unittest.TestCase):
         self.assertIn("SYN_LIST_CHILDREN 3", output)
         self.assertIn("SYN_LIST_CHILD0 [0] 10", output)
         self.assertIn("SYN_LIST_CHILD1 [1] 20", output)
+
+    def test_mock_lldb_canary_matches_real_lldb_observations(self):
+        """Ensure the mock LLDB list model stays anchored to real LLDB behavior."""
+
+        output = self._run_commands(
+            [
+                (
+                    "script import json; "
+                    "frame = lldb.debugger.GetSelectedTarget().GetProcess()."
+                    "GetSelectedThread().GetSelectedFrame(); "
+                    'value = frame.FindVariable("my_list"); '
+                    "raw = value.GetNonSyntheticValue(); "
+                    'head = raw.GetChildMemberWithName("head"); '
+                    "head_node = head.Dereference(); "
+                    "observations = {"
+                    "'child_count': raw.GetNumChildren(), "
+                    "'head_is_nonnull': head.GetValueAsUnsigned() != 0, "
+                    "'head_value': head_node.GetChildMemberWithName('value').GetValue(), "
+                    "'summary': value.GetSummary() or '', "
+                    "'type_name': raw.GetTypeName()"
+                    "}; "
+                    "print('LLDB_MOCK_CANARY ' + json.dumps(observations, sort_keys=True))"
+                )
+            ]
+        )
+        prefix = "LLDB_MOCK_CANARY "
+        canary_lines = [
+            line.removeprefix(prefix)
+            for line in output.splitlines()
+            if line.startswith(prefix)
+        ]
+
+        self.assertEqual(
+            len(canary_lines),
+            1,
+            msg=f"Expected one LLDB canary observation line.\nOutput:\n{output}",
+        )
+        self.assertEqual(json.loads(canary_lines[0]), _mock_list_canary_observations())
 
     def test_tree_synthetic_children_follow_configured_traversal_in_real_lldb(self):
         """Ensure synthetic tree children follow the configured traversal in LLDB."""
