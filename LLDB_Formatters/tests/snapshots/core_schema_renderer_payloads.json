@@ -1,0 +1,680 @@
+{
+  "graph_undirected": {
+    "renderer": {
+      "directed": false,
+      "edges_data": [
+        {
+          "directed": false,
+          "from": "0x10",
+          "to": "0x20"
+        }
+      ],
+      "nodes_data": [
+        {
+          "address": "0x10",
+          "id": "0x10",
+          "label": "A",
+          "title": "Value: A"
+        },
+        {
+          "address": "0x20",
+          "id": "0x20",
+          "label": "B",
+          "title": "Value: B"
+        }
+      ],
+      "num_edges": 1,
+      "num_nodes": 2
+    },
+    "schema": {
+      "capabilities": [
+        "json-schema",
+        "diagnostics",
+        "node-identities",
+        "snapshot-diff",
+        "graph",
+        "directed-edges"
+      ],
+      "confidence": "exact",
+      "diagnostics": {
+        "field_resolutions": [],
+        "notes": [],
+        "structure_kind": "graph",
+        "warnings": []
+      },
+      "display_name": "graph",
+      "edges": [
+        {
+          "from": "0x10",
+          "from_id": "graph:0x10",
+          "from_value": 16,
+          "to": "0x20",
+          "to_id": "graph:0x20",
+          "to_value": 32
+        },
+        {
+          "from": "0x20",
+          "from_id": "graph:0x20",
+          "from_value": 32,
+          "to": "0x10",
+          "to_id": "graph:0x10",
+          "to_value": 16
+        }
+      ],
+      "identity": {
+        "display_name": "graph",
+        "structure_kind": "graph",
+        "type_name": "Graph<char>"
+      },
+      "limits": {
+        "truncated": false
+      },
+      "metadata": {
+        "edge_count_field": null,
+        "error_message": null,
+        "is_empty": false,
+        "neighbors_field": "adjacency_",
+        "nodes_field": "vertices_",
+        "num_edges": 2,
+        "num_nodes": 2,
+        "size_field": null,
+        "value_field": "data_"
+      },
+      "nodes": [
+        {
+          "address": "0x10",
+          "address_value": 16,
+          "id": "graph:0x10",
+          "id_stability": "address",
+          "neighbor_ids": ["graph:0x20"],
+          "neighbor_values": [32],
+          "neighbors": ["0x20"],
+          "value": "A"
+        },
+        {
+          "address": "0x20",
+          "address_value": 32,
+          "id": "graph:0x20",
+          "id_stability": "address",
+          "neighbor_ids": ["graph:0x10"],
+          "neighbor_values": [16],
+          "neighbors": ["0x10"],
+          "value": "B"
+        }
+      ],
+      "plugin": null,
+      "producer": "Pretty_LLDB",
+      "schema_version": "0.1.0",
+      "structure_kind": "graph",
+      "support_level": "json",
+      "type_name": "Graph<char>",
+      "views": ["graph"]
+    }
+  },
+  "linear_struct_payload": {
+    "renderer": {
+      "anchors": [
+        {
+          "label": "head",
+          "to": "0x10"
+        },
+        {
+          "label": "tail",
+          "to": "0x30"
+        }
+      ],
+      "cycle_detected": false,
+      "edges_data": [
+        {
+          "arrows": "to",
+          "from": "0x10",
+          "is_cycle_edge": false,
+          "kind": "next",
+          "to": "0x20"
+        },
+        {
+          "arrows": "to",
+          "from": "0x20",
+          "is_cycle_edge": false,
+          "kind": "next",
+          "to": "0x30"
+        },
+        {
+          "arrows": "to",
+          "from": "0x20",
+          "is_cycle_edge": false,
+          "kind": "prev",
+          "to": "0x10"
+        },
+        {
+          "arrows": "to",
+          "from": "0x30",
+          "is_cycle_edge": false,
+          "kind": "prev",
+          "to": "0x20"
+        }
+      ],
+      "head_address": "0x10",
+      "is_circular": false,
+      "is_doubly_linked": true,
+      "list_size": 3,
+      "nodes_data": [
+        {
+          "address": "0x10",
+          "id": "0x10",
+          "index": 0,
+          "label": "{name: Bob, age: 25}",
+          "value": "{name: Bob, age: 25}"
+        },
+        {
+          "address": "0x20",
+          "id": "0x20",
+          "index": 1,
+          "label": "{name: Alice, age: 30}",
+          "value": "{name: Alice, age: 30}"
+        },
+        {
+          "address": "0x30",
+          "id": "0x30",
+          "index": 2,
+          "label": "{name: Charlie, age: 35}",
+          "value": "{name: Charlie, age: 35}"
+        }
+      ],
+      "tail_address": "0x30",
+      "traversal_order": ["0x10", "0x20", "0x30"],
+      "truncated": false
+    },
+    "schema": {
+      "capabilities": [
+        "json-schema",
+        "diagnostics",
+        "node-identities",
+        "snapshot-diff",
+        "sequence",
+        "linked-list"
+      ],
+      "confidence": "exact",
+      "diagnostics": {
+        "field_resolutions": [],
+        "notes": [],
+        "structure_kind": "linear",
+        "warnings": []
+      },
+      "display_name": "people",
+      "externals": [
+        {
+          "label": "head",
+          "to": "0x10",
+          "to_address_value": 16,
+          "to_id": "linear:0x10"
+        },
+        {
+          "label": "tail",
+          "to": "0x30",
+          "to_address_value": 48,
+          "to_id": "linear:0x30"
+        }
+      ],
+      "identity": {
+        "display_name": "people",
+        "structure_kind": "linear",
+        "type_name": "DoublyLinkedList<Person>"
+      },
+      "items": [
+        {
+          "address": "0x10",
+          "address_value": 16,
+          "id": "linear:0x10",
+          "id_stability": "address",
+          "index": 0,
+          "next_address": "0x20",
+          "next_address_value": 32,
+          "next_id": "linear:0x20",
+          "prev_address": null,
+          "prev_address_value": null,
+          "prev_id": null,
+          "value": "{name: Bob, age: 25}"
+        },
+        {
+          "address": "0x20",
+          "address_value": 32,
+          "id": "linear:0x20",
+          "id_stability": "address",
+          "index": 1,
+          "next_address": "0x30",
+          "next_address_value": 48,
+          "next_id": "linear:0x30",
+          "prev_address": "0x10",
+          "prev_address_value": 16,
+          "prev_id": "linear:0x10",
+          "value": "{name: Alice, age: 30}"
+        },
+        {
+          "address": "0x30",
+          "address_value": 48,
+          "id": "linear:0x30",
+          "id_stability": "address",
+          "index": 2,
+          "next_address": null,
+          "next_address_value": null,
+          "next_id": null,
+          "prev_address": "0x20",
+          "prev_address_value": 32,
+          "prev_id": "linear:0x20",
+          "value": "{name: Charlie, age: 35}"
+        }
+      ],
+      "limits": {
+        "cycle_detected": false,
+        "truncated": false
+      },
+      "metadata": {
+        "capacity": null,
+        "capacity_field": null,
+        "error_message": null,
+        "front_index": null,
+        "head_address": "0x10",
+        "head_address_value": 16,
+        "head_field": "head_",
+        "is_circular": false,
+        "is_contiguous": false,
+        "is_doubly_linked": true,
+        "is_empty": false,
+        "next_field": "next_",
+        "prev_field": "prev_",
+        "rear_index": null,
+        "sequence_kind": null,
+        "size": 3,
+        "size_field": "size_",
+        "tail_address": "0x30",
+        "tail_address_value": 48,
+        "value_field": "data_"
+      },
+      "plugin": null,
+      "producer": "Pretty_LLDB",
+      "relationships": [
+        {
+          "from": "0x10",
+          "from_id": "linear:0x10",
+          "kind": "next",
+          "to": "0x20",
+          "to_id": "linear:0x20"
+        },
+        {
+          "from": "0x20",
+          "from_id": "linear:0x20",
+          "kind": "next",
+          "to": "0x30",
+          "to_id": "linear:0x30"
+        },
+        {
+          "from": "0x20",
+          "from_id": "linear:0x20",
+          "kind": "prev",
+          "to": "0x10",
+          "to_id": "linear:0x10"
+        },
+        {
+          "from": "0x30",
+          "from_id": "linear:0x30",
+          "kind": "prev",
+          "to": "0x20",
+          "to_id": "linear:0x20"
+        }
+      ],
+      "schema_version": "0.1.0",
+      "structure_kind": "linear",
+      "support_level": "json",
+      "type_name": "DoublyLinkedList<Person>",
+      "views": ["sequence", "linked-list"]
+    }
+  },
+  "sequence_ring": {
+    "renderer": {
+      "capacity": 6,
+      "capacity_truncated": false,
+      "cells": [
+        {
+          "address": "0x100",
+          "id": "0",
+          "index": 0,
+          "state": "filled",
+          "value": "10"
+        },
+        {
+          "address": "0x110",
+          "id": "1",
+          "index": 1,
+          "state": "filled",
+          "value": "20"
+        },
+        {
+          "address": "0x120",
+          "id": "2",
+          "index": 2,
+          "state": "filled",
+          "value": "30"
+        },
+        {
+          "address": "",
+          "id": "3",
+          "index": 3,
+          "state": "free",
+          "value": ""
+        },
+        {
+          "address": "",
+          "id": "4",
+          "index": 4,
+          "state": "free",
+          "value": ""
+        },
+        {
+          "address": "",
+          "id": "5",
+          "index": 5,
+          "state": "free",
+          "value": ""
+        }
+      ],
+      "is_contiguous": true,
+      "markers": [
+        {
+          "index": 1,
+          "label": "front"
+        },
+        {
+          "index": 3,
+          "label": "rear"
+        }
+      ],
+      "rendered_capacity": 6,
+      "sequence_kind": "ring",
+      "size": 3,
+      "truncated": false
+    },
+    "schema": {
+      "capabilities": [
+        "json-schema",
+        "diagnostics",
+        "node-identities",
+        "snapshot-diff",
+        "sequence",
+        "linked-list"
+      ],
+      "confidence": "exact",
+      "diagnostics": {
+        "field_resolutions": [],
+        "notes": [],
+        "structure_kind": "linear",
+        "warnings": []
+      },
+      "display_name": "ring",
+      "externals": [
+        {
+          "label": "head",
+          "to": "0x100",
+          "to_address_value": 256,
+          "to_id": "linear:0x100"
+        },
+        {
+          "label": "tail",
+          "to": "0x120",
+          "to_address_value": 288,
+          "to_id": "linear:0x120"
+        }
+      ],
+      "identity": {
+        "display_name": "ring",
+        "structure_kind": "linear",
+        "type_name": "CircularArray<int>"
+      },
+      "items": [
+        {
+          "address": "0x100",
+          "address_value": 256,
+          "id": "linear:0x100",
+          "id_stability": "address",
+          "index": 0,
+          "next_address": null,
+          "next_address_value": null,
+          "next_id": null,
+          "prev_address": null,
+          "prev_address_value": null,
+          "prev_id": null,
+          "value": "10"
+        },
+        {
+          "address": "0x110",
+          "address_value": 272,
+          "id": "linear:0x110",
+          "id_stability": "address",
+          "index": 1,
+          "next_address": null,
+          "next_address_value": null,
+          "next_id": null,
+          "prev_address": null,
+          "prev_address_value": null,
+          "prev_id": null,
+          "value": "20"
+        },
+        {
+          "address": "0x120",
+          "address_value": 288,
+          "id": "linear:0x120",
+          "id_stability": "address",
+          "index": 2,
+          "next_address": null,
+          "next_address_value": null,
+          "next_id": null,
+          "prev_address": null,
+          "prev_address_value": null,
+          "prev_id": null,
+          "value": "30"
+        }
+      ],
+      "limits": {
+        "cycle_detected": false,
+        "truncated": false
+      },
+      "metadata": {
+        "capacity": 6,
+        "capacity_field": "capacity_",
+        "error_message": null,
+        "front_index": 1,
+        "head_address": "0x100",
+        "head_address_value": 256,
+        "head_field": null,
+        "is_circular": false,
+        "is_contiguous": true,
+        "is_doubly_linked": false,
+        "is_empty": false,
+        "next_field": null,
+        "prev_field": null,
+        "rear_index": 3,
+        "sequence_kind": "ring",
+        "size": 3,
+        "size_field": null,
+        "tail_address": "0x120",
+        "tail_address_value": 288,
+        "value_field": null
+      },
+      "plugin": null,
+      "producer": "Pretty_LLDB",
+      "relationships": [],
+      "schema_version": "0.1.0",
+      "structure_kind": "linear",
+      "support_level": "json",
+      "type_name": "CircularArray<int>",
+      "views": ["sequence", "linked-list"]
+    }
+  },
+  "tree_binary": {
+    "renderer": {
+      "child_mode": "binary",
+      "edges_data": [
+        {
+          "from": "0x20",
+          "slot": "left",
+          "to": "0x10"
+        },
+        {
+          "from": "0x20",
+          "slot": "right",
+          "to": "0x30"
+        }
+      ],
+      "nodes_data": [
+        {
+          "address": "0x10",
+          "depth": 1,
+          "id": "0x10",
+          "label": "1",
+          "order": 2,
+          "title": "Value: 1\nAddress: 0x10",
+          "value": "1",
+          "x": 0,
+          "y": 125
+        },
+        {
+          "address": "0x20",
+          "depth": 0,
+          "id": "0x20",
+          "label": "2",
+          "order": 1,
+          "title": "Value: 2\nAddress: 0x20",
+          "value": "2",
+          "x": 90,
+          "y": 0
+        },
+        {
+          "address": "0x30",
+          "depth": 1,
+          "id": "0x30",
+          "label": "3",
+          "order": 3,
+          "title": "Value: 3\nAddress: 0x30",
+          "value": "3",
+          "x": 180,
+          "y": 125
+        }
+      ],
+      "root_address": "0x20",
+      "tree_size": 3
+    },
+    "schema": {
+      "capabilities": [
+        "json-schema",
+        "diagnostics",
+        "node-identities",
+        "snapshot-diff",
+        "tree",
+        "traversal"
+      ],
+      "confidence": "exact",
+      "diagnostics": {
+        "field_resolutions": [],
+        "notes": [],
+        "structure_kind": "tree",
+        "warnings": []
+      },
+      "display_name": "tree",
+      "edges": [
+        {
+          "from": "0x20",
+          "from_id": "tree:0x20",
+          "from_value": 32,
+          "to": "0x10",
+          "to_id": "tree:0x10",
+          "to_value": 16
+        },
+        {
+          "from": "0x20",
+          "from_id": "tree:0x20",
+          "from_value": 32,
+          "to": "0x30",
+          "to_id": "tree:0x30",
+          "to_value": 48
+        }
+      ],
+      "identity": {
+        "display_name": "tree",
+        "structure_kind": "tree",
+        "type_name": "BinaryTree<int>"
+      },
+      "limits": {
+        "truncated": false
+      },
+      "metadata": {
+        "child_mode": "binary",
+        "error_message": null,
+        "is_empty": false,
+        "root_address": "0x20",
+        "root_address_value": 32,
+        "root_field": "root_",
+        "root_id": "tree:0x20",
+        "size": 3,
+        "size_field": "size_",
+        "value_field": "data_"
+      },
+      "nodes": [
+        {
+          "address": "0x20",
+          "address_value": 32,
+          "children": ["0x10", "0x30"],
+          "children_ids": ["tree:0x10", "tree:0x30"],
+          "children_values": [16, 48],
+          "id": "tree:0x20",
+          "id_stability": "address",
+          "left_child": "0x10",
+          "left_child_id": "tree:0x10",
+          "left_child_value": 16,
+          "right_child": "0x30",
+          "right_child_id": "tree:0x30",
+          "right_child_value": 48,
+          "value": "2"
+        },
+        {
+          "address": "0x10",
+          "address_value": 16,
+          "children": [],
+          "children_ids": [],
+          "children_values": [],
+          "id": "tree:0x10",
+          "id_stability": "address",
+          "left_child": null,
+          "left_child_id": null,
+          "left_child_value": null,
+          "right_child": null,
+          "right_child_id": null,
+          "right_child_value": null,
+          "value": "1"
+        },
+        {
+          "address": "0x30",
+          "address_value": 48,
+          "children": [],
+          "children_ids": [],
+          "children_values": [],
+          "id": "tree:0x30",
+          "id_stability": "address",
+          "left_child": null,
+          "left_child_id": null,
+          "left_child_value": null,
+          "right_child": null,
+          "right_child_id": null,
+          "right_child_value": null,
+          "value": "3"
+        }
+      ],
+      "plugin": null,
+      "producer": "Pretty_LLDB",
+      "schema_version": "0.1.0",
+      "structure_kind": "tree",
+      "support_level": "json",
+      "type_name": "BinaryTree<int>",
+      "views": ["tree"]
+    }
+  }
+}
