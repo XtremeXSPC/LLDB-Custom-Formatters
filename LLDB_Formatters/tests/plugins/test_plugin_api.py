@@ -32,7 +32,10 @@ from LLDB_Formatters.core.extraction import (
     extract_linear_structure,
     extract_supported_structure,
 )
-from LLDB_Formatters.formatters.linear import LinearProvider, linear_container_summary_provider
+from LLDB_Formatters.formatters.linear import (
+    LinearProvider,
+    linear_container_summary_provider,
+)
 from LLDB_Formatters.plugins.api import (
     AdapterDefinition,
     ExtractionType as PluginAPIExtractionType,
@@ -140,8 +143,49 @@ class TestPluginAPI(unittest.TestCase):
         )
         self.assertEqual(summary_entry["source_plugin"], plugin.name)
         self.assertIn(synthetic_entry, FORMATTER_REGISTRY)
-        self.assertEqual(synthetic_entry["class_path"], "LLDB_Formatters.formatters.linear.LinearProvider")
+        self.assertEqual(
+            synthetic_entry["class_path"],
+            "LLDB_Formatters.formatters.linear.LinearProvider",
+        )
         self.assertEqual(synthetic_entry["source_plugin"], plugin.name)
+
+    def test_formatter_bindings_reject_lldb_incompatible_regexes(self):
+        """Ensure Perl-only regex syntax fails registration instead of silently never matching."""
+
+        plugin = register_plugin("unit_test_regex_guard_plugin", "0.1.0")
+
+        for bad_regex in (
+            r"^(?:ads::)?GuardList<.*>$",
+            r"^Guard\w+List<.*>$",
+            "",
+            r"^GuardList<.*>($",
+        ):
+            with self.assertRaises(ValueError, msg=bad_regex):
+                register_summary_binding(
+                    bad_regex,
+                    linear_container_summary_provider,
+                    source_plugin=plugin,
+                )
+            with self.assertRaises(ValueError, msg=bad_regex):
+                register_synthetic_binding(
+                    bad_regex,
+                    LinearProvider,
+                    source_plugin=plugin,
+                )
+
+    def test_registered_formatter_regexes_stay_lldb_compatible(self):
+        """Ensure every collected binding uses syntax LLDB's POSIX engine supports."""
+
+        from LLDB_Formatters.plugins.registry import _validate_lldb_type_regex
+
+        import LLDB_Formatters.formatters.graph  # noqa: F401
+        import LLDB_Formatters.formatters.linear  # noqa: F401
+        import LLDB_Formatters.formatters.tree  # noqa: F401
+        from Pretty_LLDB_AlgoDataStruct import pretty_lldb_algodatastruct
+
+        pretty_lldb_algodatastruct.register()
+        for entry in FORMATTER_REGISTRY:
+            _validate_lldb_type_regex(entry["regex"])
 
     def test_command_binding_helper_records_plugin_source_and_aliases(self):
         """Ensure plugins can contribute LLDB commands without private mutation."""
@@ -248,7 +292,9 @@ class TestPluginAPI(unittest.TestCase):
         )
 
         extraction = extract_linear_structure(list_value, max_items=10)
-        report = format_extraction_report("plugin_list", list_value, "linear", extraction)
+        report = format_extraction_report(
+            "plugin_list", list_value, "linear", extraction
+        )
 
         self.assertEqual([node.value for node in extraction.nodes], ["10", "20"])
         self.assertEqual(extraction.head_field, "plugin_head")
@@ -281,7 +327,9 @@ class TestPluginAPI(unittest.TestCase):
 
         detected_kind = detect_structure_kind(value)
         extracted_kind, extraction = extract_supported_structure(value)
-        report = format_extraction_report("custom_value", value, extracted_kind, extraction)
+        report = format_extraction_report(
+            "custom_value", value, extracted_kind, extraction
+        )
 
         self.assertEqual(detected_kind, "custom:unit_test_custom_linear")
         self.assertEqual(extracted_kind, "custom:unit_test_custom_linear")
@@ -525,7 +573,9 @@ class TestPluginAPI(unittest.TestCase):
         """Ensure the documented root plugin_api module remains stable."""
 
         self.assertIs(compatibility_plugin_api.PluginMetadata, PluginMetadata)
-        self.assertIs(compatibility_plugin_api.ExtractedLinearStructure, ExtractedLinearStructure)
+        self.assertIs(
+            compatibility_plugin_api.ExtractedLinearStructure, ExtractedLinearStructure
+        )
         self.assertIs(
             compatibility_plugin_api.register_structure_extractor,
             register_structure_extractor,
@@ -538,7 +588,9 @@ class TestPluginAPI(unittest.TestCase):
         import LLDB_Formatters.schema.snapshot as schema_snapshot
 
         self.assertIs(PluginAPISchemaSnapshot, schema_snapshot.SchemaSnapshot)
-        self.assertIs(PluginAPISchemaSnapshotResult, schema_snapshot.SchemaSnapshotResult)
+        self.assertIs(
+            PluginAPISchemaSnapshotResult, schema_snapshot.SchemaSnapshotResult
+        )
         self.assertIs(
             plugin_api_build_schema_snapshot_result,
             schema_snapshot.build_schema_snapshot_result,
@@ -583,7 +635,9 @@ class TestPluginAPI(unittest.TestCase):
         import LLDB_Formatters.core.structure_models as structure_models
 
         self.assertIs(PluginAPIStructureModel, structure_models.StructureModel)
-        self.assertIs(PluginAPISupportedExtraction, structure_models.SupportedExtraction)
+        self.assertIs(
+            PluginAPISupportedExtraction, structure_models.SupportedExtraction
+        )
         self.assertIs(PluginAPIExtractionType, structure_models.ExtractionType)
         self.assertIs(
             plugin_api_extract_structure_model,
@@ -607,7 +661,9 @@ class TestPluginAPI(unittest.TestCase):
 
         import LLDB_Formatters.schema.renderers as schema_renderers
 
-        self.assertIs(PluginAPISchemaRendererError, schema_renderers.SchemaRendererError)
+        self.assertIs(
+            PluginAPISchemaRendererError, schema_renderers.SchemaRendererError
+        )
         self.assertIs(
             plugin_api_build_list_renderer_payload,
             schema_renderers.build_list_renderer_payload_from_schema,
@@ -657,7 +713,8 @@ class TestPluginAPI(unittest.TestCase):
         synthetic_entries = [
             entry
             for entry in FORMATTER_REGISTRY
-            if entry.get("source_plugin") == plugin.name and entry["type"] == "synthetic"
+            if entry.get("source_plugin") == plugin.name
+            and entry["type"] == "synthetic"
         ]
 
         self.assertIn(plugin, get_registered_plugins())
@@ -668,7 +725,9 @@ class TestPluginAPI(unittest.TestCase):
             any(entry["regex"] == r"^FakePluginTree<.*>$" for entry in summary_entries)
         )
         self.assertTrue(
-            any(entry["regex"] == r"^FakePluginList<.*>$" for entry in synthetic_entries)
+            any(
+                entry["regex"] == r"^FakePluginList<.*>$" for entry in synthetic_entries
+            )
         )
 
         node2 = MockSBValue(

@@ -47,8 +47,44 @@ def _python_object_path(value):
     if isinstance(value, str):
         return _validate_python_object_path(value)
     if not hasattr(value, "__module__") or not hasattr(value, "__name__"):
-        raise TypeError("Formatter bindings must be Python paths, callables, or classes.")
+        raise TypeError(
+            "Formatter bindings must be Python paths, callables, or classes."
+        )
     return _validate_python_object_path(f"{value.__module__}.{value.__name__}")
+
+
+# LLDB matches type regexes with llvm::Regex (POSIX extended syntax), which
+# silently never matches Perl-only constructs that Python's `re` accepts.
+_LLDB_UNSUPPORTED_REGEX_TOKENS = (
+    "(?",
+    r"\d",
+    r"\D",
+    r"\w",
+    r"\W",
+    r"\s",
+    r"\S",
+    r"\b",
+    r"\B",
+)
+
+
+def _validate_lldb_type_regex(type_regex):
+    """Return a type regex both Python and LLDB's POSIX engine can match."""
+
+    if not isinstance(type_regex, str) or not type_regex:
+        raise ValueError("Formatter type regexes must be non-empty strings.")
+    for token in _LLDB_UNSUPPORTED_REGEX_TOKENS:
+        if token in type_regex:
+            raise ValueError(
+                f"Formatter type regex {type_regex!r} uses {token!r}, which "
+                "LLDB's POSIX regex engine does not support; it would be "
+                "registered but never match any type name."
+            )
+    try:
+        re.compile(type_regex)
+    except re.error as error:
+        raise ValueError(f"Formatter type regex {type_regex!r} is invalid: {error}")
+    return type_regex
 
 
 def _source_plugin_name(source_plugin):
@@ -160,7 +196,7 @@ def register_summary_binding(type_regex, function_path_or_callable, source_plugi
     return _register_formatter(
         {
             "type": "summary",
-            "regex": type_regex,
+            "regex": _validate_lldb_type_regex(type_regex),
             "function_path": function_path,
             "description": f"Summary for types matching '{type_regex}'",
             "source_plugin": _source_plugin_name(source_plugin),
@@ -180,7 +216,7 @@ def register_synthetic_binding(type_regex, class_path_or_type, source_plugin=Non
     return _register_formatter(
         {
             "type": "synthetic",
-            "regex": type_regex,
+            "regex": _validate_lldb_type_regex(type_regex),
             "class_path": class_path,
             "description": f"Synthetic children for types matching '{type_regex}'",
             "source_plugin": _source_plugin_name(source_plugin),
