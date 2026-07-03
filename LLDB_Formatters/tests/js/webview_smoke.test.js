@@ -40,10 +40,15 @@ function makeElement(id) {
     textContent: '',
     innerHTML: '',
     style: {},
+    children: [],
     classList: makeClassList(),
     listeners: {},
     addEventListener(event, handler) {
       this.listeners[event] = handler;
+    },
+    appendChild(child) {
+      this.children.push(child);
+      return child;
     },
   };
 }
@@ -73,18 +78,41 @@ function createContext() {
       setItem: () => {},
     },
     setInterval,
+    setTimeout,
+    clearTimeout,
     __elements: elements,
   };
-  context.globalThis = context;
-  return vm.createContext(context);
+  const vmContext = vm.createContext(context);
+  // In a browser `window` IS the global object (with all intrinsics — the ELK
+  // bundle reads window.Error / window.Math); mirror that inside the vm and
+  // capture message-listener registration for the live-update tests.
+  vm.runInContext(
+    `window = globalThis;
+     __windowListeners = {};
+     window.addEventListener = (event, handler) => {
+       __windowListeners[event] = handler;
+     };`,
+    vmContext
+  );
+  return vmContext;
 }
 
+// Every hand-written static asset is loaded into ONE shared context, the same
+// way the templates concatenate them into one page. Beyond exercising the
+// helpers below, this catches cross-file global collisions (duplicate consts,
+// missing definitions) that per-file `node --check` cannot see.
 function loadStaticScripts(context) {
   for (const filename of [
     'common.js',
+    'elk.bundled.js',
     'svg_list_renderer.js',
     'svg_sequence_renderer.js',
     'svg_tree_renderer.js',
+    'svg_graph_renderer.js',
+    'list_controller.js',
+    'sequence_controller.js',
+    'tree_controller.js',
+    'graph_controller.js',
   ]) {
     const source = fs.readFileSync(path.join(staticDir, filename), 'utf8');
     vm.runInContext(source, context, { filename });
@@ -226,4 +254,84 @@ assert.equal(traversalSummary.playing, false);
 assert.equal(traversalSummary.speedText, '125ms');
 assert(traversalSummary.playButtonText.includes('Play Traversal'));
 
-console.log('webview smoke tests passed');
+// ----- Graph scene building through the vendored ELK layout (async) ----- //
+async function testGraphScene() {
+  const graphPayload = {
+    directed: true,
+    nodes: [
+      { id: '0xa', label: '10', value: '10', address: '0xa' },
+      { id: '0xb', label: '20', value: '20', address: '0xb' },
+      { id: '0xc', label: '30', value: '30', address: '0xc' },
+    ],
+    edges: [
+      { from: '0xa', to: '0xb' },
+      { from: '0xa', to: '0xc' },
+    ],
+  };
+  // The payload must be built inside the vm realm: the GWT-compiled ELK
+  // bundle rejects arrays created in the host realm.
+  const graphScene = await run(
+    context,
+    `buildGraphScene(${JSON.stringify(graphPayload)}, true)`
+  );
+  assert.equal(graphScene.nodes.length, 3);
+  assert.equal(graphScene.edges.length, 2);
+  for (const node of graphScene.nodes) {
+    assert(Number.isFinite(node.cx), `node ${node.id} received no ELK position`);
+    assert(Number.isFinite(node.cy), `node ${node.id} received no ELK position`);
+  }
+  const positions = new Set(graphScene.nodes.map((n) => `${n.cx},${n.cy}`));
+  assert.equal(positions.size, 3, 'ELK must assign distinct node positions');
+}
+
+// ----- Live-update registration guard ----- //
+function testLiveUpdateGuard() {
+  // Outside a VS Code webview (no acquireVsCodeApi) no listener may be bound.
+  run(context, `registerLiveUpdates('tree', () => {})`);
+  assert.equal(context.__windowListeners.message, undefined);
+
+  // Inside the webview host the handler must fire for matching messages only.
+  context.acquireVsCodeApi = function acquireVsCodeApi() {
+    return {};
+  };
+  const received = [];
+  context.__recordSnapshot = (message) => received.push(message.view);
+  run(context, `registerLiveUpdates('tree', __recordSnapshot)`);
+  const handler = context.__windowListeners.message;
+  assert.equal(typeof handler, 'function');
+  handler({ data: { type: 'pretty-lldb/update', view: 'graph' } });
+  handler({ data: { type: 'other', view: 'tree' } });
+  handler({ data: { type: 'pretty-lldb/update', view: 'tree' } });
+  assert.deepEqual(received, ['tree']);
+  delete context.acquireVsCodeApi;
+}
+
+// ----- Startup dependency check ----- //
+function testDependencyCheck() {
+  // d3 is absent in this harness (ELK is loaded), so exactly d3 must be
+  // reported and a visible banner appended to the body.
+  const missing = run(context, `assertWebviewDependencies()`);
+  assert.deepEqual(plain(missing), ['d3']);
+  const body = context.document.body;
+  assert(body.children.some((child) => child.id === 'dependency-error'));
+
+  // With both libraries present nothing is reported.
+  context.d3 = {};
+  const bannerCount = body.children.length;
+  const nowMissing = run(context, `assertWebviewDependencies()`);
+  assert.equal(nowMissing.length, 0);
+  assert.equal(body.children.length, bannerCount);
+  delete context.d3;
+}
+
+async function main() {
+  await testGraphScene();
+  testLiveUpdateGuard();
+  testDependencyCheck();
+  console.log('webview smoke tests passed');
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

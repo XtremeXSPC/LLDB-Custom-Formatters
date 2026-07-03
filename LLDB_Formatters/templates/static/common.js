@@ -622,6 +622,11 @@ function refreshInfoPanel(infoHtml) {
 }
 
 function registerLiveUpdates(view, loadSnapshot) {
+  // Live updates are only ever delivered by the CodeLLDB webview host. The
+  // browser-fallback page (file://) can never legitimately receive one, so do
+  // not listen there: any window holding a reference could otherwise inject a
+  // snapshot whose infoHtml lands in innerHTML.
+  if (typeof acquireVsCodeApi !== 'function') return;
   window.addEventListener('message', (event) => {
     const message = event && event.data;
     if (!message || message.type !== LIVE_UPDATE_MESSAGE_TYPE || message.view !== view) {
@@ -632,9 +637,36 @@ function registerLiveUpdates(view, loadSnapshot) {
   });
 }
 
+/* =====----- STARTUP DEPENDENCY CHECK ---------------------------------===== */
+// The visualizer scripts share one global scope wired by template placeholder
+// order; a missing bundled library otherwise fails with a console error nobody
+// sees. Surface it on the page itself and return the missing names for tests.
+
+function assertWebviewDependencies() {
+  const missing = [];
+  if (typeof d3 === 'undefined') missing.push('d3');
+  if (typeof initGraphVisualizer === 'function' && typeof ELK === 'undefined') {
+    missing.push('ELK');
+  }
+  if (!missing.length) return missing;
+
+  const banner = document.createElement('div');
+  banner.id = 'dependency-error';
+  banner.textContent =
+    `Pretty LLDB visualizer failed to load bundled libraries: ${missing.join(', ')}. ` +
+    'The generated document is incomplete; re-run the LLDB command.';
+  banner.style.cssText =
+    'position:fixed;top:0;left:0;right:0;z-index:9999;padding:10px 16px;' +
+    'background:#f7768e;color:#1a1b26;font:13px sans-serif;';
+  document.body.appendChild(banner);
+  console.error('Missing webview dependencies:', missing.join(', '));
+  return missing;
+}
+
 /* =====----- INITIAL UI STATE -----------------------------------------===== */
 
 document.addEventListener('DOMContentLoaded', () => {
+  assertWebviewDependencies();
   const infoBox = document.getElementById('info-box');
   const toggleBtn = document.getElementById('toggle-info-btn');
   if (infoBox && toggleBtn) {
