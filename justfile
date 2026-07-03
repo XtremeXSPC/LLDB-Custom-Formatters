@@ -56,6 +56,7 @@ js:
     for f in {{static}}/common.js {{static}}/*_controller.js {{static}}/svg_*_renderer.js; do
       {{node}} --check "$f"
     done
+    {{node}} {{root}}/tests/js/webview_smoke.test.js
 
 # Lint Python with ruff.
 lint:
