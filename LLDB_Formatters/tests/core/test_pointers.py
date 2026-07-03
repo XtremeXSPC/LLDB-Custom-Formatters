@@ -13,7 +13,10 @@ Version: 0.5.0.dev0
 
 import unittest
 
-from LLDB_Formatters.core.extraction import extract_linear_structure, extract_tree_structure
+from LLDB_Formatters.core.extraction import (
+    extract_linear_structure,
+    extract_tree_structure,
+)
 from LLDB_Formatters.core.helpers import _safe_get_node_from_pointer, get_raw_pointer
 from LLDB_Formatters.core.pointers import resolve_pointer_like
 from LLDB_Formatters.tests.support.mock_lldb import MockSBValue
@@ -155,7 +158,10 @@ class TestPointerResolution(unittest.TestCase):
             name="node2",
         )
         linear = MockSBValue(
-            children={"head": make_libcxx_unique_ptr(node2, name="head"), "size": MockSBValue(2)},
+            children={
+                "head": make_libcxx_unique_ptr(node2, name="head"),
+                "size": MockSBValue(2),
+            },
             type_name="MyLinkedList<int>",
         )
 
@@ -196,13 +202,18 @@ class TestPointerResolution(unittest.TestCase):
             name="root",
         )
         tree = MockSBValue(
-            children={"root": make_libcxx_unique_ptr(root, name="root"), "size": MockSBValue(3)},
+            children={
+                "root": make_libcxx_unique_ptr(root, name="root"),
+                "size": MockSBValue(3),
+            },
             type_name="MyTree<int>",
         )
 
         extraction = extract_tree_structure(tree)
 
-        self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
+        self.assertEqual(
+            sorted(node.value for node in extraction.nodes), ["1", "2", "3"]
+        )
         self.assertEqual(len(extraction.edges), 2)
         self.assertEqual(extraction.child_mode, "binary")
 
@@ -270,13 +281,18 @@ class TestPointerResolution(unittest.TestCase):
             name="root",
         )
         tree = MockSBValue(
-            children={"root": make_libstdcxx_unique_ptr(root, name="root"), "size": MockSBValue(3)},
+            children={
+                "root": make_libstdcxx_unique_ptr(root, name="root"),
+                "size": MockSBValue(3),
+            },
             type_name="MyTree<int>",
         )
 
         extraction = extract_tree_structure(tree)
 
-        self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
+        self.assertEqual(
+            sorted(node.value for node in extraction.nodes), ["1", "2", "3"]
+        )
         self.assertEqual(len(extraction.edges), 2)
         self.assertEqual(extraction.child_mode, "binary")
 
@@ -290,6 +306,34 @@ class TestPointerResolution(unittest.TestCase):
         )
 
         self.assertEqual(get_raw_pointer(end_cap), id(pointee))
+
+    def test_object_address_fallback_prefers_load_address(self):
+        """Ensure value-type nodes are keyed by load address, not file address.
+
+        Under ASLR/PIE the file address of module-backed storage differs from
+        the load address that neighbor pointers carry; keying nodes by file
+        address silently breaks node identity.
+        """
+
+        value = MockSBValue(children={"data": MockSBValue(1)}, address=0x5000)
+        value.GetAddress().GetFileAddress.return_value = 0x1000
+
+        resolution = resolve_pointer_like(value)
+
+        self.assertEqual(resolution.kind, "object_address_fallback")
+        self.assertEqual(resolution.address, 0x5000)
+
+    def test_object_address_fallback_uses_file_address_without_process(self):
+        """Ensure static contexts (no load address) still resolve an address."""
+
+        value = MockSBValue(children={"data": MockSBValue(1)}, address=0x2000)
+        value.GetLoadAddress = lambda: 0xFFFFFFFFFFFFFFFF
+        value.GetAddress().GetFileAddress.return_value = 0x2000
+
+        resolution = resolve_pointer_like(value)
+
+        self.assertEqual(resolution.kind, "object_address_fallback")
+        self.assertEqual(resolution.address, 0x2000)
 
 
 if __name__ == "__main__":

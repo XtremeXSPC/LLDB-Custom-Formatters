@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from LLDB_Formatters.formatters.linear import linear_container_summary_provider
+from LLDB_Formatters.formatters.tree import tree_summary_provider
 from LLDB_Formatters.tests.support.lldb_integration import (
     EXPECT_REAL_LLDB_ENV,
     RUNTIME_ROOT,
@@ -168,8 +169,79 @@ def _mock_list_canary_observations():
     return {
         "child_count": raw_value.GetNumChildren(),
         "head_is_nonnull": head.GetValueAsUnsigned() != 0,
+        # Anchors the address model: node identity is keyed on pointer values,
+        # which must equal the pointee's load address (not its file address).
+        "head_points_to_load_address": (
+            head.GetValueAsUnsigned() == head_node.GetLoadAddress()
+        ),
         "head_value": head_node.GetChildMemberWithName("value").GetValue(),
         "summary": linear_container_summary_provider(value, {}),
+        "type_name": raw_value.GetTypeName(),
+    }
+
+
+def _mock_tree_canary_observations():
+    """Return load-bearing observations for the mock LLDB binary-tree scenario."""
+
+    def _null_child(name):
+        return MockSBValue(0, is_pointer=True, name=name, type_name="MyTreeNode<int> *")
+
+    left = MockSBValue(
+        children={
+            "value": MockSBValue(1, name="value", type_name="int"),
+            "left": _null_child("left"),
+            "right": _null_child("right"),
+        },
+        name="tree_node1",
+        type_name="MyTreeNode<int>",
+    )
+    right = MockSBValue(
+        children={
+            "value": MockSBValue(3, name="value", type_name="int"),
+            "left": _null_child("left"),
+            "right": _null_child("right"),
+        },
+        name="tree_node3",
+        type_name="MyTreeNode<int>",
+    )
+    root = MockSBValue(
+        children={
+            "value": MockSBValue(2, name="value", type_name="int"),
+            "left": MockSBValue(
+                pointee=left, name="left", type_name="MyTreeNode<int> *"
+            ),
+            "right": MockSBValue(
+                pointee=right, name="right", type_name="MyTreeNode<int> *"
+            ),
+        },
+        name="tree_root",
+        type_name="MyTreeNode<int>",
+    )
+    value = MockSBValue(
+        children={
+            "root": MockSBValue(
+                pointee=root, name="root", type_name="MyTreeNode<int> *"
+            ),
+            "size": MockSBValue(3, name="size", type_name="std::size_t"),
+        },
+        name="my_tree",
+        type_name="MyBinaryTree<int>",
+    )
+    raw_value = value.GetNonSyntheticValue()
+    root_ptr = raw_value.GetChildMemberWithName("root")
+    root_node = root_ptr.Dereference()
+    left_node = root_node.GetChildMemberWithName("left").Dereference()
+    right_node = root_node.GetChildMemberWithName("right").Dereference()
+
+    return {
+        "child_count": raw_value.GetNumChildren(),
+        "left_value": left_node.GetChildMemberWithName("value").GetValue(),
+        "right_value": right_node.GetChildMemberWithName("value").GetValue(),
+        "root_points_to_load_address": (
+            root_ptr.GetValueAsUnsigned() == root_node.GetLoadAddress()
+        ),
+        "root_value": root_node.GetChildMemberWithName("value").GetValue(),
+        "summary": tree_summary_provider(value, {}),
         "type_name": raw_value.GetTypeName(),
     }
 
@@ -242,6 +314,39 @@ class TestLLDBIntegration(unittest.TestCase):
         )
         return combined_output
 
+    def test_lldb_embedded_python_satisfies_declared_floor(self):
+        """Ensure LLDB's embedded Python meets the declared package floor.
+
+        The compatibility gate is the interpreter LLDB embeds, not the CI
+        interpreter that launches these tests. This turns an import failure on
+        an old embedded Python into an explicit, versioned signal.
+        """
+
+        output = self._run_commands(
+            [
+                (
+                    "script import sys; "
+                    'print("LLDB_EMBEDDED_PYTHON", '
+                    '".".join(str(part) for part in sys.version_info[:3]))'
+                )
+            ]
+        )
+
+        match = re.search(r"LLDB_EMBEDDED_PYTHON (\d+)\.(\d+)\.(\d+)", output)
+        self.assertIsNotNone(
+            match,
+            msg=f"Could not read the embedded Python version.\nOutput:\n{output}",
+        )
+        version = tuple(int(group) for group in match.groups())
+        self.assertGreaterEqual(
+            version[:2],
+            (3, 10),
+            msg=(
+                f"LLDB embeds Python {'.'.join(map(str, version))}, below the "
+                "requires-python floor (3.10) declared in pyproject.toml."
+            ),
+        )
+
     def test_import_and_linear_summary(self):
         """Ensure formatter import succeeds and list summaries render in LLDB."""
 
@@ -295,6 +400,7 @@ class TestLLDBIntegration(unittest.TestCase):
                     "observations = {"
                     "'child_count': raw.GetNumChildren(), "
                     "'head_is_nonnull': head.GetValueAsUnsigned() != 0, "
+                    "'head_points_to_load_address': head.GetValueAsUnsigned() == head_node.GetLoadAddress(), "
                     "'head_value': head_node.GetChildMemberWithName('value').GetValue(), "
                     "'summary': value.GetSummary() or '', "
                     "'type_name': raw.GetTypeName()"
@@ -316,6 +422,48 @@ class TestLLDBIntegration(unittest.TestCase):
             msg=f"Expected one LLDB canary observation line.\nOutput:\n{output}",
         )
         self.assertEqual(json.loads(canary_lines[0]), _mock_list_canary_observations())
+
+    def test_mock_lldb_tree_canary_matches_real_lldb_observations(self):
+        """Ensure the mock LLDB tree model stays anchored to real LLDB behavior."""
+
+        output = self._run_commands(
+            [
+                (
+                    "script import json; "
+                    "frame = lldb.debugger.GetSelectedTarget().GetProcess()."
+                    "GetSelectedThread().GetSelectedFrame(); "
+                    'value = frame.FindVariable("my_tree"); '
+                    "raw = value.GetNonSyntheticValue(); "
+                    'root = raw.GetChildMemberWithName("root"); '
+                    "root_node = root.Dereference(); "
+                    "left_node = root_node.GetChildMemberWithName('left').Dereference(); "
+                    "right_node = root_node.GetChildMemberWithName('right').Dereference(); "
+                    "observations = {"
+                    "'child_count': raw.GetNumChildren(), "
+                    "'left_value': left_node.GetChildMemberWithName('value').GetValue(), "
+                    "'right_value': right_node.GetChildMemberWithName('value').GetValue(), "
+                    "'root_points_to_load_address': root.GetValueAsUnsigned() == root_node.GetLoadAddress(), "
+                    "'root_value': root_node.GetChildMemberWithName('value').GetValue(), "
+                    "'summary': value.GetSummary() or '', "
+                    "'type_name': raw.GetTypeName()"
+                    "}; "
+                    "print('LLDB_TREE_CANARY ' + json.dumps(observations, sort_keys=True))"
+                )
+            ]
+        )
+        prefix = "LLDB_TREE_CANARY "
+        canary_lines = [
+            line.removeprefix(prefix)
+            for line in output.splitlines()
+            if line.startswith(prefix)
+        ]
+
+        self.assertEqual(
+            len(canary_lines),
+            1,
+            msg=f"Expected one LLDB tree canary observation line.\nOutput:\n{output}",
+        )
+        self.assertEqual(json.loads(canary_lines[0]), _mock_tree_canary_observations())
 
     def test_tree_synthetic_children_follow_configured_traversal_in_real_lldb(self):
         """Ensure synthetic tree children follow the configured traversal in LLDB."""
@@ -406,6 +554,13 @@ class TestLLDBIntegration(unittest.TestCase):
                 )
                 self.assertIn("my_vector = size = 4", output)
                 self.assertIn("[1, 2, 3, 4]", output)
+                # `capacity = ?` means the capacity-pointer probe list rotted
+                # for this standard-library release (e.g. a member rename).
+                self.assertNotIn(
+                    "capacity = ?",
+                    output,
+                    msg=f"Vector capacity probe failed for variant '{variant.name}'.",
+                )
 
                 abi_family = classify_vector_abi_from_output(output)
                 self.assertIn(
@@ -519,7 +674,10 @@ class TestLLDBIntegration(unittest.TestCase):
     def test_export_graph_command_creates_dot_output(self):
         """Ensure export_graph writes DOT output from a real LLDB session."""
 
-        output_file = Path(tempfile.mkdtemp(prefix="graph-export-", dir=RUNTIME_ROOT)) / "graph.dot"
+        output_file = (
+            Path(tempfile.mkdtemp(prefix="graph-export-", dir=RUNTIME_ROOT))
+            / "graph.dot"
+        )
         output = self._run_commands([f"export_graph my_graph {output_file}"])
 
         self.assertIn("Successfully exported directed graph", output)
@@ -551,7 +709,9 @@ class TestLLDBIntegration(unittest.TestCase):
     def test_export_tree_command_creates_dot_output(self):
         """Ensure export_tree writes DOT output from a real LLDB session."""
 
-        output_file = Path(tempfile.mkdtemp(prefix="tree-export-", dir=RUNTIME_ROOT)) / "tree.dot"
+        output_file = (
+            Path(tempfile.mkdtemp(prefix="tree-export-", dir=RUNTIME_ROOT)) / "tree.dot"
+        )
         output = self._run_commands([f"export_tree my_tree {output_file} inorder"])
 
         self.assertIn("Successfully exported tree", output)
@@ -739,8 +899,12 @@ class TestAlgoDataStructLLDBIntegration(unittest.TestCase):
             ]
         )
 
-        self.assertIn("Detected kind: custom:algodatastruct_adjacency_list_graph", output)
-        self.assertIn("Detected kind: custom:algodatastruct_adjacency_matrix_graph", output)
+        self.assertIn(
+            "Detected kind: custom:algodatastruct_adjacency_list_graph", output
+        )
+        self.assertIn(
+            "Detected kind: custom:algodatastruct_adjacency_matrix_graph", output
+        )
         self.assertIn("plugin_extractor", output)
         self.assertIn("Pretty_LLDB_AlgoDataStruct", output)
 

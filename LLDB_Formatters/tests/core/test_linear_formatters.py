@@ -15,7 +15,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 from LLDB_Formatters.core.abi_layouts import (
+    MAX_MATERIALIZED_VECTOR_ELEMENTS,
+    _looks_like_vector_type,
     iter_container_values,
+    iter_vector_storage_values,
     resolve_vector_storage_layout,
 )
 from LLDB_Formatters.core.config import g_config
@@ -51,8 +54,12 @@ class TestLinearFormatters(unittest.TestCase):
         original_diagnostics_enabled = g_config.diagnostics_enabled
         g_config.diagnostics_enabled = True
         try:
-            node3 = MockSBValue(30, {"value": MockSBValue(30), "next": None}, name="node3")
-            node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3}, name="node2")
+            node3 = MockSBValue(
+                30, {"value": MockSBValue(30), "next": None}, name="node3"
+            )
+            node2 = MockSBValue(
+                20, {"value": MockSBValue(20), "next": node3}, name="node2"
+            )
             list_value = MockSBValue(
                 children={"head": node2, "size": MockSBValue(2)},
                 name="my_list",
@@ -225,6 +232,84 @@ class TestLinearFormatters(unittest.TestCase):
         }
         self.assertIn("vector_abi_unknown", fallback_warning_codes)
         self.assertIn("vector_storage_incomplete", fallback_warning_codes)
+
+    def test_vector_type_token_requires_name_boundary(self):
+        """Ensure user containers named *Vector are not treated as std::vector."""
+
+        self.assertTrue(
+            _looks_like_vector_type(MockSBValue(type_name="std::vector<int>"))
+        )
+        self.assertTrue(
+            _looks_like_vector_type(MockSBValue(type_name="std::__1::vector<int>"))
+        )
+        self.assertFalse(
+            _looks_like_vector_type(MockSBValue(type_name="MyVector<int>"))
+        )
+        self.assertFalse(
+            _looks_like_vector_type(MockSBValue(type_name="FixedVector<int, 4>"))
+        )
+
+    def test_vector_storage_layout_supports_llvm19_cap_member(self):
+        """Ensure the plain `__cap_` member of LLVM 19+ libc++ is probed."""
+
+        begin_ptr = MockSBValue(0x1000, is_pointer=True, name="__begin_")
+        end_ptr = MockSBValue(0x1010, is_pointer=True, name="__end_")
+        cap_ptr = MockSBValue(0x1020, is_pointer=True, name="__cap_")
+        vector_value = MockVectorSBValue(
+            children={"__begin_": begin_ptr, "__end_": end_ptr, "__cap_": cap_ptr},
+            address_map={},
+        )
+
+        storage = resolve_vector_storage_layout(vector_value)
+
+        self.assertEqual(storage.abi_family, "libcxx")
+        self.assertIs(storage.end_cap_ptr, cap_ptr)
+
+    def test_vector_iteration_rejects_misaligned_storage_span(self):
+        """Ensure a span that is not a whole element count falls back safely."""
+
+        elem_type = Mock()
+        elem_type.GetByteSize.return_value = 8
+
+        begin_ptr = MockSBValue(0x1000, is_pointer=True, name="__begin_")
+        begin_ptr.GetType().GetPointeeType.return_value = elem_type
+        end_ptr = MockSBValue(0x100C, is_pointer=True, name="__end_")
+        vector_value = MockVectorSBValue(
+            children={"__begin_": begin_ptr, "__end_": end_ptr},
+            address_map={},
+        )
+        diagnostics = ExtractionDiagnostics("linear")
+
+        values = iter_vector_storage_values(vector_value, diagnostics=diagnostics)
+
+        self.assertIsNone(values)
+        warning_codes = {warning.code for warning in diagnostics.warnings}
+        self.assertIn("vector_storage_misaligned", warning_codes)
+
+    def test_vector_iteration_caps_implausible_element_counts(self):
+        """Ensure garbage storage pointers cannot trigger unbounded materialization."""
+
+        elem_type = Mock()
+        elem_type.GetByteSize.return_value = 8
+
+        implied_count = MAX_MATERIALIZED_VECTOR_ELEMENTS + 1000
+        begin_ptr = MockSBValue(0x1000, is_pointer=True, name="__begin_")
+        begin_ptr.GetType().GetPointeeType.return_value = elem_type
+        end_ptr = MockSBValue(
+            0x1000 + implied_count * 8, is_pointer=True, name="__end_"
+        )
+        vector_value = MockVectorSBValue(
+            children={"__begin_": begin_ptr, "__end_": end_ptr},
+            address_map={0x1000: MockSBValue(1, name="[0]")},
+        )
+        diagnostics = ExtractionDiagnostics("linear")
+
+        values = iter_vector_storage_values(vector_value, diagnostics=diagnostics)
+
+        self.assertIsNotNone(values)
+        self.assertLessEqual(len(values), MAX_MATERIALIZED_VECTOR_ELEMENTS)
+        warning_codes = {warning.code for warning in diagnostics.warnings}
+        self.assertIn("vector_element_cap", warning_codes)
 
     def test_linear_summary_returns_formatter_error_on_unexpected_exception(self):
         """Ensure linear summaries degrade to a stable formatter error string."""

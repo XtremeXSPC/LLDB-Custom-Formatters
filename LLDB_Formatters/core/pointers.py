@@ -51,6 +51,10 @@ POINTER_WRAPPER_TYPE_TOKENS = (
 MAX_POINTER_RESOLUTION_DEPTH = 6
 MAX_POINTER_WRAPPER_CHILD_SCAN = 64
 
+# lldb.LLDB_INVALID_ADDRESS; duplicated so this module stays importable
+# without the lldb module.
+LLDB_INVALID_ADDRESS = 0xFFFFFFFFFFFFFFFF
+
 
 @dataclass
 class PointerResolution:
@@ -150,15 +154,31 @@ def _safe_child_name(value) -> Optional[str]:
 
 
 def _safe_object_address(value) -> int:
-    """Return the file address of an LLDB object, or zero if unavailable."""
+    """Return the runtime address of an LLDB object, or zero if unavailable.
+
+    Load addresses are preferred: node identity elsewhere is keyed on pointer
+    values, which are load addresses, so keying value-type nodes by file
+    address would silently break identity for module-backed storage under
+    ASLR/PIE. The file address remains the static-context fallback.
+    """
 
     if not value or not value.IsValid():
         return 0
 
     try:
-        return value.GetAddress().GetFileAddress()
+        load_address = value.GetLoadAddress()
+    except Exception:
+        load_address = None
+    if isinstance(load_address, int) and load_address not in (0, LLDB_INVALID_ADDRESS):
+        return load_address
+
+    try:
+        file_address = value.GetAddress().GetFileAddress()
     except Exception:
         return 0
+    if isinstance(file_address, int) and file_address != LLDB_INVALID_ADDRESS:
+        return file_address
+    return 0
 
 
 def _safe_dereference(value):

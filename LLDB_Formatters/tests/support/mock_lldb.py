@@ -105,6 +105,11 @@ class MockSBValue:
 
         return self._addr_mock
 
+    def GetLoadAddress(self):
+        """Return the runtime load address, mirroring real `SBValue` behavior."""
+
+        return self._address
+
     def GetID(self):
         """Return a stable LLDB-like identifier for this value."""
 

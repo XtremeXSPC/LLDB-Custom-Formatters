@@ -46,9 +46,13 @@ def _make_debug_vector(items, type_name="std::__debug::vector<MockNode*>"):
     begin_addr = 0x1000
     address_map = {}
     for index, item in enumerate(items):
-        address_map[begin_addr + (index * 8)] = _make_raw_pointer(item, name=f"[{index}]")
+        address_map[begin_addr + (index * 8)] = _make_raw_pointer(
+            item, name=f"[{index}]"
+        )
 
-    begin_ptr = MockSBValue(begin_addr, is_pointer=True, name="_M_start", type_name="MockNode**")
+    begin_ptr = MockSBValue(
+        begin_addr, is_pointer=True, name="_M_start", type_name="MockNode**"
+    )
     begin_ptr.GetType().GetPointeeType.return_value = elem_type
     end_ptr = MockSBValue(
         begin_addr + (len(items) * 8),
@@ -96,6 +100,7 @@ def _make_right_skewed_tree(depth):
         current = MockSBValue(
             value,
             {"left": None, "right": current, "value": MockSBValue(value)},
+            type_name="TreeNode<int>",
         )
     return current
 
@@ -131,16 +136,19 @@ class TestExtractionLayer(unittest.TestCase):
     def test_extract_linear_structure_reports_cycle(self):
         """Ensure linear extraction reports cycles through diagnostics."""
 
-        node3 = MockSBValue(30, {"value": MockSBValue(30)})
-        node2 = MockSBValue(20, {"value": MockSBValue(20), "next": node3})
-        head = MockSBValue(children={"head": node2})
+        node3 = MockSBValue(30, {"value": MockSBValue(30)}, type_name="Node<int>")
+        node2 = MockSBValue(
+            20, {"value": MockSBValue(20), "next": node3}, type_name="Node<int>"
+        )
+        head = MockSBValue(children={"head": node2}, type_name="MyList<int>")
         node3._children["next"] = node2
 
         extraction = extract_linear_structure(head, max_items=10)
 
         self.assertTrue(extraction.cycle_detected)
         self.assertEqual(
-            [warning.code for warning in extraction.diagnostics.warnings], ["cycle_detected"]
+            [warning.code for warning in extraction.diagnostics.warnings],
+            ["cycle_detected"],
         )
 
     def test_extract_linear_structure_falls_back_to_concrete_children_when_type_fields_are_hidden(
@@ -148,8 +156,12 @@ class TestExtractionLayer(unittest.TestCase):
     ):
         """Ensure linear extraction still resolves fields when metadata is hidden."""
 
-        node3 = MockSBValue(30, {"val": MockSBValue(30), "next": None}, type_name="Node<int>")
-        node2 = MockSBValue(20, {"val": MockSBValue(20), "next": node3}, type_name="Node<int>")
+        node3 = MockSBValue(
+            30, {"val": MockSBValue(30), "next": None}, type_name="Node<int>"
+        )
+        node2 = MockSBValue(
+            20, {"val": MockSBValue(20), "next": node3}, type_name="Node<int>"
+        )
         _hide_type_fields(node2)
         head = MockSBValue(
             children={"head": node2, "count": MockSBValue(2)},
@@ -163,7 +175,9 @@ class TestExtractionLayer(unittest.TestCase):
         self.assertEqual(extraction.value_field, "val")
         self.assertEqual(extraction.next_field, "next")
 
-    def test_extract_linear_structure_warns_when_node_resolution_uses_object_address_fallback(self):
+    def test_extract_linear_structure_warns_when_node_resolution_uses_object_address_fallback(
+        self,
+    ):
         """Ensure diagnostics surface object-address fallback resolution once."""
 
         node2 = MockSBValue(
@@ -201,7 +215,9 @@ class TestExtractionLayer(unittest.TestCase):
 
         self.assertEqual(extraction.root_field, "root")
         self.assertEqual(extraction.size, 3)
-        self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
+        self.assertEqual(
+            sorted(node.value for node in extraction.nodes), ["1", "2", "3"]
+        )
         self.assertEqual(len(extraction.edges), 2)
         self.assertEqual(extraction.child_mode, "binary")
 
@@ -219,12 +235,16 @@ class TestExtractionLayer(unittest.TestCase):
         )
         for node in (left, right, root):
             _hide_type_fields(node)
-        tree = MockSBValue(children={"root": root, "size": MockSBValue(3)}, type_name="Tree<int>")
+        tree = MockSBValue(
+            children={"root": root, "size": MockSBValue(3)}, type_name="Tree<int>"
+        )
 
         extraction = extract_tree_structure(tree)
 
         self.assertIsNone(extraction.error_message)
-        self.assertEqual(sorted(node.value for node in extraction.nodes), ["1", "2", "3"])
+        self.assertEqual(
+            sorted(node.value for node in extraction.nodes), ["1", "2", "3"]
+        )
         self.assertEqual(extraction.value_field, "value")
         self.assertEqual(extraction.child_mode, "binary")
 
@@ -235,7 +255,8 @@ class TestExtractionLayer(unittest.TestCase):
         g_config.tree_max_depth = 2
         try:
             tree = MockSBValue(
-                children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)}
+                children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)},
+                type_name="Tree<int>",
             )
             extraction = extract_tree_structure(tree)
         finally:
@@ -243,24 +264,31 @@ class TestExtractionLayer(unittest.TestCase):
 
         self.assertEqual([node.value for node in extraction.nodes], ["1", "2", "3"])
         self.assertEqual(
-            [warning.code for warning in extraction.diagnostics.warnings], ["depth_limit_reached"]
+            [warning.code for warning in extraction.diagnostics.warnings],
+            ["depth_limit_reached"],
         )
 
     def test_extract_tree_structure_respects_node_limit(self):
         """Ensure tree extraction can stop early when a node cap is requested."""
 
-        tree = MockSBValue(children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)})
+        tree = MockSBValue(
+            children={"root": _make_right_skewed_tree(6), "size": MockSBValue(6)}
+        )
 
         extraction = extract_tree_structure(tree, max_nodes=2)
 
         self.assertEqual([node.value for node in extraction.nodes], ["1", "2"])
         self.assertTrue(extraction.truncated)
-        self.assertIn("truncated", [warning.code for warning in extraction.diagnostics.warnings])
+        self.assertIn(
+            "truncated", [warning.code for warning in extraction.diagnostics.warnings]
+        )
 
     def test_extract_graph_structure_builds_directional_edges(self):
         """Ensure graph extraction preserves directed adjacency edges."""
 
-        node_c = MockSBValue(30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])})
+        node_c = MockSBValue(
+            30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])}
+        )
         node_b = MockSBValue(
             20, {"value": MockSBValue(20), "neighbors": MockSBValueContainer([node_c])}
         )
@@ -355,7 +383,8 @@ class TestExtractionLayer(unittest.TestCase):
             {
                 "value": MockSBValue(10),
                 "neighbors": _make_debug_vector(
-                    [node_b, node_c], type_name="std::__debug::vector<TestGraphNode<int>*>"
+                    [node_b, node_c],
+                    type_name="std::__debug::vector<TestGraphNode<int>*>",
                 ),
             },
             type_name="TestGraphNode<int>",
@@ -373,7 +402,9 @@ class TestExtractionLayer(unittest.TestCase):
 
         extraction = extract_graph_structure(graph)
 
-        self.assertEqual(sorted(node.value for node in extraction.nodes), ["10", "20", "30"])
+        self.assertEqual(
+            sorted(node.value for node in extraction.nodes), ["10", "20", "30"]
+        )
         addresses_by_value = {node.value: node.address for node in extraction.nodes}
         self.assertEqual(
             sorted((edge.source, edge.target) for edge in extraction.edges),
@@ -390,7 +421,9 @@ class TestExtractionLayer(unittest.TestCase):
     def test_extract_graph_structure_respects_node_limit(self):
         """Ensure graph extraction can stop early when a node cap is requested."""
 
-        node_c = MockSBValue(30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])})
+        node_c = MockSBValue(
+            30, {"value": MockSBValue(30), "neighbors": MockSBValueContainer([])}
+        )
         node_b = MockSBValue(
             20, {"value": MockSBValue(20), "neighbors": MockSBValueContainer([node_c])}
         )
@@ -409,7 +442,9 @@ class TestExtractionLayer(unittest.TestCase):
 
         self.assertEqual(len(extraction.nodes), 2)
         self.assertTrue(extraction.truncated)
-        self.assertIn("truncated", [warning.code for warning in extraction.diagnostics.warnings])
+        self.assertIn(
+            "truncated", [warning.code for warning in extraction.diagnostics.warnings]
+        )
 
 
 if __name__ == "__main__":

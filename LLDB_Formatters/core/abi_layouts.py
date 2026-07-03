@@ -11,6 +11,7 @@ Version: 0.5.0.dev0
 """
 # ============================================================================ #
 
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -20,6 +21,12 @@ from .child_lookup import (
     iter_visible_children,
 )
 from .pointers import get_raw_pointer
+
+# Hard ceiling on elements materialized from raw storage pointers when the
+# caller does not pass an explicit limit. Storage pointers read from
+# uninitialized or corrupted memory can imply a span of gigabytes; without a
+# cap the CreateValueFromAddress loop below would hang the debugger.
+MAX_MATERIALIZED_VECTOR_ELEMENTS = 4096
 
 
 @dataclass
@@ -50,10 +57,17 @@ def _safe_type_name(value) -> str:
         return ""
 
 
-def _looks_like_vector_type(value) -> bool:
-    """Return whether a value looks like a `std::vector`-style container."""
+_VECTOR_TYPE_TOKEN_RE = re.compile(r"(?:^|[^a-z0-9_])vector<")
 
-    return "vector<" in _safe_type_name(value).lower()
+
+def _looks_like_vector_type(value) -> bool:
+    """Return whether a value looks like a `std::vector`-style container.
+
+    The token must start at a name boundary so user containers such as
+    ``MyVector<T>`` are not routed through STL storage probing.
+    """
+
+    return _VECTOR_TYPE_TOKEN_RE.search(_safe_type_name(value).lower()) is not None
 
 
 def _warn_once(diagnostics, code, message):
@@ -103,15 +117,16 @@ def _record_vector_storage_diagnostics(storage, diagnostics):
 def resolve_vector_storage_layout(valobj, diagnostics=None) -> VectorStorageLayout:
     """Resolve vector storage pointers for common libc++ and libstdc++ layouts."""
 
+    # `__cap_` covers LLVM 19+ libc++, where the compressed-pair wrapper was
+    # replaced and the capacity pointer became a plain member.
+    libcxx_cap_names = ["__end_cap_", "__end_cap", "__cap_"]
     begin_ptr = get_child_member_by_names(valobj, ["__begin_", "__begin"])
     end_ptr = get_child_member_by_names(valobj, ["__end_", "__end"])
-    end_cap_ptr = get_child_member_by_names(valobj, ["__end_cap_", "__end_cap"])
+    end_cap_ptr = get_child_member_by_names(valobj, libcxx_cap_names)
     if not begin_ptr or not end_ptr:
         begin_ptr = find_descendant_child_by_names(valobj, ["__begin_", "__begin"])
         end_ptr = find_descendant_child_by_names(valobj, ["__end_", "__end"])
-        end_cap_ptr = find_descendant_child_by_names(
-            valobj, ["__end_cap_", "__end_cap"]
-        )
+        end_cap_ptr = find_descendant_child_by_names(valobj, libcxx_cap_names)
     if begin_ptr and end_ptr:
         return _record_vector_storage_diagnostics(
             VectorStorageLayout(
@@ -192,15 +207,38 @@ def iter_vector_storage_values(valobj, max_items=None, diagnostics=None):
     if end_addr < begin_addr:
         return None
 
-    element_count = (end_addr - begin_addr) // element_size
+    storage_span = end_addr - begin_addr
+    if storage_span % element_size != 0:
+        # A span that is not a whole number of elements means the storage
+        # pointers do not belong to a live vector (uninitialized, moved-from,
+        # or corrupted memory). Fall back instead of walking garbage.
+        _warn_once(
+            diagnostics,
+            "vector_storage_misaligned",
+            "Vector storage span is not a multiple of the element size; "
+            "falling back to visible children.",
+        )
+        return None
+
+    element_count = storage_span // element_size
     if max_items is not None:
         element_count = min(element_count, max_items)
+    if element_count > MAX_MATERIALIZED_VECTOR_ELEMENTS:
+        _warn_once(
+            diagnostics,
+            "vector_element_cap",
+            f"Vector storage implies {element_count} elements; materializing "
+            f"only the first {MAX_MATERIALIZED_VECTOR_ELEMENTS}.",
+        )
+        element_count = MAX_MATERIALIZED_VECTOR_ELEMENTS
 
     values = []
     for index in range(element_count):
         element_addr = begin_addr + (index * element_size)
         try:
-            element = valobj.CreateValueFromAddress(f"[{index}]", element_addr, elem_type)
+            element = valobj.CreateValueFromAddress(
+                f"[{index}]", element_addr, elem_type
+            )
         except Exception:
             element = None
         if element and element.IsValid():
