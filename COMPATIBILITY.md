@@ -28,6 +28,15 @@ line. Only environments with direct validation should be marked as `Supported`.
 | Linux / Windows LLDB        | Non-macOS debugger environments | Planned   | No direct validation yet                             | Candidate future matrix expansion after the macOS canonical lane is stable.                                           |
 | Multi-version CI            | GitHub Actions unit matrix      | Planned   | Workflow added in Sprint 5                           | Becomes `Supported` once the workflow has executed successfully.                                                      |
 
+## Local-Only Lanes
+
+- The AlgoDataStruct plugin integration tests
+  (`TestAlgoDataStructLLDBIntegration`) compile against headers outside this
+  repository (`ALGODATASTRUCT_ROOT`, defaulting to a maintainer-local path).
+  The lane self-skips everywhere else, including CI, so its results are
+  **local-only evidence** and must not be cited as `Supported` in the matrix
+  until the fixture headers are vendored or pinned.
+
 ## Compatibility Notes
 
 - Support claims are intentionally conservative and tied to direct evidence.

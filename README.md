@@ -271,7 +271,8 @@ assumptions.
 
 The most productive workflow when extending the project is:
 
-1. add or refine a semantic adapter in `schema_adapters.py`;
+1. add or refine a semantic adapter in `LLDB_Formatters/schema/builtin_adapters.py`
+   (resolution logic lives in `schema/adapters.py` and `schema/adapter_resolution.py`);
 2. validate the resulting extraction model with `formatter_explain`;
 3. update the relevant summary, synthetic provider, or renderer behavior;
 4. add focused tests for both the extraction path and the LLDB-facing surface.

@@ -58,6 +58,14 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@v2
 
+      # The runner image decides which LLDB (and embedded Python) is
+      # validated; record it so a silent image bump is visible in the run.
+      - name: Record LLDB toolchain versions
+        run: |
+          lldb --version | tee -a "$GITHUB_STEP_SUMMARY"
+          lldb -b -Q -o "script import sys; print('LLDB embedded Python:', sys.version)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Compile Python sources
         run: just compile
 
@@ -89,6 +97,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y lldb clang g++ libc++-dev libc++abi-dev
+
+      - name: Record LLDB toolchain versions
+        run: |
+          lldb --version | tee -a "$GITHUB_STEP_SUMMARY"
+          lldb -b -Q -o "script import sys; print('LLDB embedded Python:', sys.version)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Compile Python sources
         run: just compile
