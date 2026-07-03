@@ -31,6 +31,12 @@ class VectorStorageLayout:
     end_ptr: Optional[object] = None
     end_cap_ptr: Optional[object] = None
 
+    @property
+    def is_complete(self):
+        """Return whether the layout exposes enough storage pointers to iterate."""
+
+        return self.begin_ptr is not None and self.end_ptr is not None
+
 
 def _safe_type_name(value) -> str:
     """Return the LLDB type name for a value, or an empty string on failure."""
@@ -50,7 +56,51 @@ def _looks_like_vector_type(value) -> bool:
     return "vector<" in _safe_type_name(value).lower()
 
 
-def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
+def _warn_once(diagnostics, code, message):
+    """Emit one warning code/message pair at most once on a diagnostics object."""
+
+    if diagnostics is None or not hasattr(diagnostics, "warn"):
+        return
+
+    if any(
+        warning.code == code and warning.message == message
+        for warning in getattr(diagnostics, "warnings", ())
+    ):
+        return
+    diagnostics.warn(code, message)
+
+
+def _record_vector_storage_diagnostics(storage, diagnostics):
+    """Surface vector ABI layout quality through extraction diagnostics."""
+
+    if diagnostics is None:
+        return storage
+
+    if hasattr(diagnostics, "note"):
+        diagnostics.note(
+            "vector_abi_layout",
+            f"Resolved std::vector storage as {storage.abi_family} ABI layout.",
+            abi_family=storage.abi_family,
+            complete=storage.is_complete,
+            has_capacity_pointer=storage.end_cap_ptr is not None,
+        )
+
+    if storage.abi_family == "unknown":
+        _warn_once(
+            diagnostics,
+            "vector_abi_unknown",
+            "Resolved std::vector storage through unknown ABI fallback probing.",
+        )
+    if not storage.is_complete:
+        _warn_once(
+            diagnostics,
+            "vector_storage_incomplete",
+            "Resolved std::vector storage is incomplete; falling back to visible children.",
+        )
+    return storage
+
+
+def resolve_vector_storage_layout(valobj, diagnostics=None) -> VectorStorageLayout:
     """Resolve vector storage pointers for common libc++ and libstdc++ layouts."""
 
     begin_ptr = get_child_member_by_names(valobj, ["__begin_", "__begin"])
@@ -63,11 +113,14 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
             valobj, ["__end_cap_", "__end_cap"]
         )
     if begin_ptr and end_ptr:
-        return VectorStorageLayout(
-            abi_family="libcxx",
-            begin_ptr=begin_ptr,
-            end_ptr=end_ptr,
-            end_cap_ptr=end_cap_ptr,
+        return _record_vector_storage_diagnostics(
+            VectorStorageLayout(
+                abi_family="libcxx",
+                begin_ptr=begin_ptr,
+                end_ptr=end_ptr,
+                end_cap_ptr=end_cap_ptr,
+            ),
+            diagnostics,
         )
 
     impl = get_child_member_by_names(valobj, ["_M_impl"])
@@ -78,11 +131,14 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
         end_ptr = get_child_member_by_names(impl, ["_M_finish"])
         end_cap_ptr = get_child_member_by_names(impl, ["_M_end_of_storage"])
         if begin_ptr and end_ptr:
-            return VectorStorageLayout(
-                abi_family="libstdcxx",
-                begin_ptr=begin_ptr,
-                end_ptr=end_ptr,
-                end_cap_ptr=end_cap_ptr,
+            return _record_vector_storage_diagnostics(
+                VectorStorageLayout(
+                    abi_family="libstdcxx",
+                    begin_ptr=begin_ptr,
+                    end_ptr=end_ptr,
+                    end_cap_ptr=end_cap_ptr,
+                ),
+                diagnostics,
             )
 
     begin_ptr = get_child_member_by_names(valobj, ["_M_start"])
@@ -92,15 +148,18 @@ def resolve_vector_storage_layout(valobj) -> VectorStorageLayout:
         begin_ptr = find_descendant_child_by_names(valobj, ["_M_start"])
         end_ptr = find_descendant_child_by_names(valobj, ["_M_finish"])
         end_cap_ptr = find_descendant_child_by_names(valobj, ["_M_end_of_storage"])
-    return VectorStorageLayout(
-        abi_family="unknown",
-        begin_ptr=begin_ptr,
-        end_ptr=end_ptr,
-        end_cap_ptr=end_cap_ptr,
+    return _record_vector_storage_diagnostics(
+        VectorStorageLayout(
+            abi_family="unknown",
+            begin_ptr=begin_ptr,
+            end_ptr=end_ptr,
+            end_cap_ptr=end_cap_ptr,
+        ),
+        diagnostics,
     )
 
 
-def iter_vector_storage_values(valobj, max_items=None):
+def iter_vector_storage_values(valobj, max_items=None, diagnostics=None):
     """
     Materialize vector elements from resolved storage pointers.
 
@@ -108,7 +167,7 @@ def iter_vector_storage_values(valobj, max_items=None):
     vector layout. Empty vectors are represented as an empty list.
     """
 
-    storage = resolve_vector_storage_layout(valobj)
+    storage = resolve_vector_storage_layout(valobj, diagnostics=diagnostics)
     if not storage.begin_ptr or not storage.end_ptr:
         return None
 
@@ -149,7 +208,7 @@ def iter_vector_storage_values(valobj, max_items=None):
     return values
 
 
-def iter_container_values(valobj, max_items=None):
+def iter_container_values(valobj, max_items=None, diagnostics=None):
     """
     Return the logical elements of a container as LLDB values.
 
@@ -159,7 +218,11 @@ def iter_container_values(valobj, max_items=None):
     """
 
     if _looks_like_vector_type(valobj):
-        vector_values = iter_vector_storage_values(valobj, max_items=max_items)
+        vector_values = iter_vector_storage_values(
+            valobj,
+            max_items=max_items,
+            diagnostics=diagnostics,
+        )
         if vector_values is not None:
             return vector_values
     return iter_visible_children(valobj, max_items=max_items)

@@ -14,8 +14,12 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import Mock, patch
 
-from LLDB_Formatters.core.abi_layouts import resolve_vector_storage_layout
+from LLDB_Formatters.core.abi_layouts import (
+    iter_container_values,
+    resolve_vector_storage_layout,
+)
 from LLDB_Formatters.core.config import g_config
+from LLDB_Formatters.core.extraction import ExtractionDiagnostics
 from LLDB_Formatters.formatters.linear import (
     linear_container_summary_provider,
     vector_summary_provider,
@@ -146,6 +150,81 @@ class TestLinearFormatters(unittest.TestCase):
             self.assertIn("[11, 22, 33]", summary)
         finally:
             g_config.summary_max_items = original_summary_max_items
+
+    def test_vector_storage_layout_records_known_abi_diagnostics(self):
+        """Ensure known vector layouts surface ABI diagnostics."""
+
+        elem_type = Mock()
+        elem_type.GetByteSize.return_value = 8
+
+        begin_ptr = MockSBValue(0x1000, is_pointer=True, name="__begin_")
+        begin_ptr.GetType().GetPointeeType.return_value = elem_type
+        end_ptr = MockSBValue(0x1010, is_pointer=True, name="__end_")
+        end_cap_ptr = MockSBValue(0x1020, is_pointer=True, name="__end_cap_")
+        vector_value = MockVectorSBValue(
+            children={
+                "__begin_": begin_ptr,
+                "__end_": end_ptr,
+                "__end_cap_": end_cap_ptr,
+            },
+            address_map={},
+        )
+        diagnostics = ExtractionDiagnostics("linear")
+
+        storage = resolve_vector_storage_layout(
+            vector_value,
+            diagnostics=diagnostics,
+        )
+
+        self.assertEqual(storage.abi_family, "libcxx")
+        self.assertTrue(storage.is_complete)
+        self.assertEqual([], diagnostics.warnings)
+        self.assertEqual(diagnostics.notes[0].code, "vector_abi_layout")
+        self.assertEqual(diagnostics.notes[0].metadata["abi_family"], "libcxx")
+        self.assertTrue(diagnostics.notes[0].metadata["complete"])
+
+    def test_vector_storage_layout_warns_on_unknown_partial_layout(self):
+        """Ensure unknown vector ABI fallback is visible in diagnostics."""
+
+        begin_ptr = MockSBValue(0x3000, is_pointer=True, name="_M_start")
+        storage_child = MockSBValue(
+            children={"_M_start": begin_ptr},
+            name="storage",
+        )
+        visible_child = MockSBValue(99, name="[0]")
+        vector_value = MockSBValue(
+            children={"storage": storage_child, "[0]": visible_child},
+            type_name="std::vector<int>",
+        )
+        diagnostics = ExtractionDiagnostics("linear")
+
+        storage = resolve_vector_storage_layout(
+            vector_value,
+            diagnostics=diagnostics,
+        )
+
+        self.assertEqual(storage.abi_family, "unknown")
+        self.assertIs(storage.begin_ptr, begin_ptr)
+        self.assertIsNone(storage.end_ptr)
+        self.assertFalse(storage.is_complete)
+        warning_codes = {warning.code for warning in diagnostics.warnings}
+        self.assertIn("vector_abi_unknown", warning_codes)
+        self.assertIn("vector_storage_incomplete", warning_codes)
+        self.assertEqual(diagnostics.notes[0].metadata["abi_family"], "unknown")
+        self.assertFalse(diagnostics.notes[0].metadata["complete"])
+
+        fallback_diagnostics = ExtractionDiagnostics("linear")
+        entries = iter_container_values(
+            vector_value,
+            diagnostics=fallback_diagnostics,
+        )
+
+        self.assertIn(visible_child, entries)
+        fallback_warning_codes = {
+            warning.code for warning in fallback_diagnostics.warnings
+        }
+        self.assertIn("vector_abi_unknown", fallback_warning_codes)
+        self.assertIn("vector_storage_incomplete", fallback_warning_codes)
 
     def test_linear_summary_returns_formatter_error_on_unexpected_exception(self):
         """Ensure linear summaries degrade to a stable formatter error string."""

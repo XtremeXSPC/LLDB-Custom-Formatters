@@ -75,7 +75,7 @@ _match_custom_structure_extractor = match_custom_structure_extractor
 _annotate_custom_extraction = annotate_custom_extraction
 
 
-def _iter_container_entries_for_extraction(value):
+def _iter_container_entries_for_extraction(value, diagnostics=None):
     """
     Return container entries while preserving invalid children when LLDB exposes them.
 
@@ -85,7 +85,7 @@ def _iter_container_entries_for_extraction(value):
     placeholders instead of silently dropping them.
     """
 
-    entries = iter_container_values(value)
+    entries = iter_container_values(value, diagnostics=diagnostics)
     if entries:
         return entries
 
@@ -470,7 +470,10 @@ def extract_graph_structure(
     edge_set = set()
     traversal = BoundedTraversal(limit=max_nodes)
     for index, node_entry in enumerate(
-        _iter_container_entries_for_extraction(nodes_container)
+        _iter_container_entries_for_extraction(
+            nodes_container,
+            diagnostics=diagnostics,
+        )
     ):
         node = _safe_get_node_from_pointer(
             node_entry,
@@ -520,7 +523,10 @@ def extract_graph_structure(
         neighbors = get_resolved_child(node, node_schema.neighbors_field)
         if neighbors and neighbors.IsValid():
             for neighbor_index, neighbor_entry in enumerate(
-                _iter_container_entries_for_extraction(neighbors)
+                _iter_container_entries_for_extraction(
+                    neighbors,
+                    diagnostics=diagnostics,
+                )
             ):
                 neighbor = _safe_get_node_from_pointer(
                     neighbor_entry,
