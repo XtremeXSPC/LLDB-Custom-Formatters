@@ -24,8 +24,11 @@ except ImportError:
     pass
 
 from .helpers import _safe_get_node_from_pointer, g_config, get_raw_pointer
-from .value_rendering import SUMMARY_CYCLE_MARKER, get_value_summary
-from ..rendering.renderers import _escape_dot_label
+from .value_rendering import (
+    SUMMARY_CYCLE_MARKER,
+    escape_dot_label as _escape_dot_label,
+    get_value_summary,
+)
 from ..schema.adapters import (
     get_resolved_child,
     get_tree_children,
@@ -49,7 +52,9 @@ class TraversalStrategy(ABC):
         """
         pass
 
-    def traverse_for_dot(self, root_ptr: "lldb.SBValue") -> Tuple[List[str], Dict[str, Any]]:
+    def traverse_for_dot(
+        self, root_ptr: "lldb.SBValue"
+    ) -> Tuple[List[str], Dict[str, Any]]:
         """
         Generate DOT-oriented traversal output for simple non-tree structures.
 
@@ -62,7 +67,7 @@ class TraversalStrategy(ABC):
         for i, value in enumerate(values):
             dot_lines.append(f'  Node_{i} [label="{_escape_dot_label(value)}"];')
             if i > 0:
-                dot_lines.append(f"  Node_{i-1} -> Node_{i};")
+                dot_lines.append(f"  Node_{i - 1} -> Node_{i};")
         dot_lines.append("}")
         return dot_lines, metadata
 
@@ -170,17 +175,27 @@ def _resolve_tree_visit_payload(node_ptr: "lldb.SBValue"):
 def _schedule_tree_frames(order: str, payload: Dict[str, Any], node_ptr, depth: int):
     """Return the stack frames that execute one node in the requested order."""
 
-    visit_frame = ("visit", None, depth, get_raw_pointer(node_ptr), payload["value_summary"])
+    visit_frame = (
+        "visit",
+        None,
+        depth,
+        get_raw_pointer(node_ptr),
+        payload["value_summary"],
+    )
 
     if order == "preorder":
-        frames = [("enter", child, depth + 1, 0, None) for child in reversed(payload["children"])]
+        frames = [
+            ("enter", child, depth + 1, 0, None)
+            for child in reversed(payload["children"])
+        ]
         frames.append(visit_frame)
         return frames
 
     if order == "postorder":
         frames = [visit_frame]
         frames.extend(
-            ("enter", child, depth + 1, 0, None) for child in reversed(payload["children"])
+            ("enter", child, depth + 1, 0, None)
+            for child in reversed(payload["children"])
         )
         return frames
 
@@ -195,7 +210,10 @@ def _schedule_tree_frames(order: str, payload: Dict[str, Any], node_ptr, depth: 
             frames.append(("enter", left_child, depth + 1, 0, None))
         return frames
 
-    frames = [("enter", child, depth + 1, 0, None) for child in reversed(payload["children"][1:])]
+    frames = [
+        ("enter", child, depth + 1, 0, None)
+        for child in reversed(payload["children"][1:])
+    ]
     frames.append(visit_frame)
     if payload["children"]:
         frames.append(("enter", payload["children"][0], depth + 1, 0, None))
@@ -304,7 +322,9 @@ class TreeTraversalStrategy(TraversalStrategy):
             label = payload["value_summary"]
             if traversal_map and node_addr in traversal_map:
                 label = f"{traversal_map[node_addr]}: {label}"
-            dot_lines.append(f'  Node_{node_addr} [label="{_escape_dot_label(label)}"];')
+            dot_lines.append(
+                f'  Node_{node_addr} [label="{_escape_dot_label(label)}"];'
+            )
 
             next_children = []
             for child_ptr in payload["children"]:

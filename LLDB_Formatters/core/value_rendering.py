@@ -28,6 +28,12 @@ _AGGREGATE_SUMMARY_MAX_FIELDS = 6
 _FLOAT_LIKE_TYPE_RE = re.compile(r"\b(?:float|double|long double)\b", re.IGNORECASE)
 
 
+def escape_dot_label(text):
+    """Escape label text so it remains valid inside Graphviz DOT strings."""
+
+    return str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 def _should_use_colors():
     """Return whether alert markers should include ANSI color codes."""
 

@@ -26,10 +26,12 @@ class RenderBundle:
 
     ``html`` is the full self-contained document used when a panel is created;
     ``message`` is the structured ``pretty-lldb/update`` payload pushed through
-    ``post_message`` to refresh an already-open panel without a reload.
+    ``post_message`` to refresh an already-open panel without a reload. The
+    live-refresh path builds message-only bundles (``html`` is ``None``) so
+    every debugger stop does not pay for template materialization.
     """
 
-    html: str
+    html: "str | None"
     message: dict
 
 

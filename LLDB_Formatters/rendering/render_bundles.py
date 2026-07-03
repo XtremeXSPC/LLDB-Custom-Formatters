@@ -37,6 +37,7 @@ from .bundle_utils import (
 )
 from .options import create_tree_traversal_strategy
 
+
 def _visualization_node_limit():
     """Return the configured node cap used by interactive visualizers."""
 
@@ -120,7 +121,7 @@ def _build_renderer_data_for_graph(valobj, directed=True, extracted_graph=None):
     return build_graph_renderer_payload_from_schema(schema_payload, directed=directed)
 
 
-def _compute_list_render(valobj, extracted_list=None):
+def _compute_list_render(valobj, extracted_list=None, include_html=True):
     """
     Build the renderable list payload once for both HTML and live updates.
 
@@ -155,7 +156,11 @@ def _compute_list_render(valobj, extracted_list=None):
         "__LIST_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,
     }
-    html_document = _generate_html("list_visualizer_svg.html", template_data)
+    html_document = (
+        _generate_html("list_visualizer_svg.html", template_data)
+        if include_html
+        else None
+    )
     message = _update_message(
         "list",
         nodes=list_data["nodes_data"],
@@ -179,7 +184,7 @@ def generate_list_visualization_html(valobj, extracted_list=None):
     return bundle.html if bundle is not None else None
 
 
-def _compute_sequence_render(valobj, extracted_list=None):
+def _compute_sequence_render(valobj, extracted_list=None, include_html=True):
     """
     Build the renderable grid payload once for both HTML and live updates.
 
@@ -212,7 +217,11 @@ def _compute_sequence_render(valobj, extracted_list=None):
         "__SEQUENCE_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,
     }
-    html_document = _generate_html("sequence_visualizer_svg.html", template_data)
+    html_document = (
+        _generate_html("sequence_visualizer_svg.html", template_data)
+        if include_html
+        else None
+    )
     message = _update_message(
         "sequence",
         info_html=info_html,
@@ -232,7 +241,7 @@ def generate_sequence_visualization_html(valobj, extracted_list=None):
     return bundle.html if bundle is not None else None
 
 
-def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
+def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None, include_html=True):
     """
     Build the renderable tree payload once for both HTML and live updates.
 
@@ -259,7 +268,12 @@ def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
             resolved_traversal_name,
             default_mode=g_config.tree_traversal_strategy,
         )
-        traversal_addresses = strategy.ordered_addresses(root_ptr)
+        # Bound the live re-walk to the same cap as the extraction: without it
+        # a large tree is traversed in full just to annotate 256 payload nodes.
+        traversal_addresses = strategy.ordered_addresses(
+            root_ptr,
+            max_items=_visualization_node_limit(),
+        )
     else:
         traversal_addresses = traverse_extracted_tree_addresses(
             extracted_tree,
@@ -291,7 +305,11 @@ def _compute_tree_render(valobj, traversal_name=None, extracted_tree=None):
         "__TREE_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,
     }
-    html_document = _generate_html("tree_visualizer_svg.html", template_data)
+    html_document = (
+        _generate_html("tree_visualizer_svg.html", template_data)
+        if include_html
+        else None
+    )
     message = _update_message(
         "tree",
         nodes=tree_data["nodes_data"],
@@ -316,7 +334,7 @@ def generate_tree_visualization_html(valobj, traversal_name=None, extracted_tree
     return bundle.html if bundle is not None else None
 
 
-def _compute_graph_render(valobj, directed=True, extracted_graph=None):
+def _compute_graph_render(valobj, directed=True, extracted_graph=None, include_html=True):
     """
     Build the renderable graph payload once for both HTML and live updates.
 
@@ -360,7 +378,11 @@ def _compute_graph_render(valobj, directed=True, extracted_graph=None):
         "__GRAPH_PAYLOAD__": _json_for_html_script(render_payload),
         "__TYPE_INFO_HTML__": info_html,
     }
-    html_document = _generate_html("graph_visualizer_svg.html", template_data)
+    html_document = (
+        _generate_html("graph_visualizer_svg.html", template_data)
+        if include_html
+        else None
+    )
     message = _update_message(
         "graph",
         nodes=graph_data["nodes_data"],

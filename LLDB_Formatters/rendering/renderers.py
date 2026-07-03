@@ -15,6 +15,7 @@ Version: 0.5.0.dev0
 import re
 from typing import Iterable, Optional
 
+from ..core.value_rendering import escape_dot_label
 from .tree_layout import compute_tree_layout, ordered_tree_edges, sorted_tree_nodes
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -39,10 +40,9 @@ def _dot_tree_placeholder_id(address, slot):
     return f"Null_{_hex_address(address)}_{slot}"
 
 
-def _escape_dot_label(text):
-    """Escape label text so it remains valid inside Graphviz DOT strings."""
-
-    return str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+# Re-exported for backward compatibility; the implementation lives in core so
+# traversal strategies do not depend on the rendering layer.
+_escape_dot_label = escape_dot_label
 
 
 def _strip_ansi(text):
@@ -254,7 +254,9 @@ def build_sequence_renderer_payload(extracted_list):
     }
 
 
-def build_tree_renderer_payload(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
+def build_tree_renderer_payload(
+    extracted_tree, traversal_order: Optional[Iterable[int]] = None
+):
     """Translate an extracted tree into deterministic node and edge payloads."""
 
     order_map = {}
@@ -297,7 +299,9 @@ def build_tree_renderer_payload(extracted_tree, traversal_order: Optional[Iterab
         "nodes_data": nodes_data,
         "edges_data": edges_data,
         "root_address": (
-            _hex_address(extracted_tree.root_address) if extracted_tree.root_address else None
+            _hex_address(extracted_tree.root_address)
+            if extracted_tree.root_address
+            else None
         ),
         "tree_size": extracted_tree.size if extracted_tree.size is not None else "N/A",
         "child_mode": extracted_tree.child_mode,
@@ -349,7 +353,9 @@ def build_graph_renderer_payload(extracted_graph, directed=True):
 def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = None):
     """Render an extracted tree as Graphviz DOT with deterministic ordering."""
 
-    payload = build_tree_renderer_payload(extracted_tree, traversal_order=traversal_order)
+    payload = build_tree_renderer_payload(
+        extracted_tree, traversal_order=traversal_order
+    )
 
     dot_lines = [
         "digraph Tree {",
@@ -383,7 +389,9 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 left_id = _dot_tree_node_id(left_child)
                 right_id = _dot_tree_node_id(right_child)
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_id}; }}")
-                dot_lines.append(f'  {left_id} -> {right_id} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_id} -> {right_id} [style="invis", weight=100];'
+                )
                 continue
 
             if left_child and not right_child:
@@ -392,9 +400,13 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {right_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];')
+                dot_lines.append(
+                    f'  {parent_id}:se -> {right_placeholder}:n [style="invis"];'
+                )
                 dot_lines.append(f"  {{ rank=same; {left_id}; {right_placeholder}; }}")
-                dot_lines.append(f'  {left_id} -> {right_placeholder} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_id} -> {right_placeholder} [style="invis", weight=100];'
+                )
                 continue
 
             if right_child and not left_child:
@@ -403,9 +415,13 @@ def render_tree_dot(extracted_tree, traversal_order: Optional[Iterable[int]] = N
                 dot_lines.append(
                     f'  {left_placeholder} [shape=point, label="", width=0.01, style=invis];'
                 )
-                dot_lines.append(f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];')
+                dot_lines.append(
+                    f'  {parent_id}:sw -> {left_placeholder}:n [style="invis"];'
+                )
                 dot_lines.append(f"  {{ rank=same; {left_placeholder}; {right_id}; }}")
-                dot_lines.append(f'  {left_placeholder} -> {right_id} [style="invis", weight=100];')
+                dot_lines.append(
+                    f'  {left_placeholder} -> {right_id} [style="invis", weight=100];'
+                )
 
     dot_lines.append("}")
     return "\n".join(dot_lines)

@@ -301,6 +301,54 @@ class TestWebVisualizer(unittest.TestCase):
         self.assertIn('"value": "8", "order": 11', postorder_html)
         self.assertNotIn("[invalid]", postorder_html)
 
+    def test_live_refresh_bundle_skips_html_materialization(self):
+        """Ensure message-only bundles never touch the HTML template path."""
+
+        from LLDB_Formatters.rendering import render_bundles
+
+        with patch.object(
+            render_bundles,
+            "_generate_html",
+            side_effect=AssertionError("HTML must not be generated on live refresh"),
+        ):
+            bundle = render_bundles._compute_list_render(
+                _make_list_with_cycle_and_prev(), include_html=False
+            )
+
+        self.assertIsNotNone(bundle)
+        self.assertIsNone(bundle.html)
+        self.assertEqual(bundle.message["view"], "list")
+        self.assertTrue(bundle.message["nodes"])
+
+    def test_tree_visualization_bounds_live_traversal_re_walk(self):
+        """Ensure the traversal-order re-walk is capped at the extraction limit."""
+
+        from LLDB_Formatters.rendering import render_bundles
+
+        captured = {}
+        real_factory = render_bundles.create_tree_traversal_strategy
+
+        class _CapturingStrategy:
+            def ordered_addresses(self, root_ptr, max_items=None):
+                captured["max_items"] = max_items
+                return []
+
+        def fake_factory(name, default_mode=None):
+            _, resolved_name = real_factory(name, default_mode=default_mode)
+            return _CapturingStrategy(), resolved_name
+
+        with patch.object(
+            render_bundles,
+            "create_tree_traversal_strategy",
+            side_effect=fake_factory,
+        ):
+            html = generate_tree_visualization_html(
+                _make_tree(), traversal_name="preorder"
+            )
+
+        self.assertIsNotNone(html)
+        self.assertEqual(captured["max_items"], g_config.visualization_max_nodes)
+
     def test_tree_visualization_html_embeds_structural_layout_metadata(self):
         """Ensure tree HTML embeds edge slots and layout coordinates."""
 

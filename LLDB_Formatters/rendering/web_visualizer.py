@@ -198,7 +198,7 @@ def export_list_web_command(debugger, command, result, internal_dict):
             "list",
             var_name,
             session,
-            lambda fresh: _compute_list_render(fresh),
+            lambda fresh: _compute_list_render(fresh, include_html=False),
         )
 
 
@@ -231,7 +231,7 @@ def export_sequence_web_command(debugger, command, result, internal_dict):
             "sequence",
             var_name,
             session,
-            lambda fresh: _compute_sequence_render(fresh),
+            lambda fresh: _compute_sequence_render(fresh, include_html=False),
         )
 
 
@@ -278,7 +278,11 @@ def export_tree_web_command(debugger, command, result, internal_dict):
             "tree",
             var_name,
             session,
-            lambda fresh: _compute_tree_render(fresh, traversal_name=resolved_traversal_name),
+            lambda fresh: _compute_tree_render(
+                fresh,
+                traversal_name=resolved_traversal_name,
+                include_html=False,
+            ),
         )
 
 
@@ -322,5 +326,5 @@ def export_graph_web_command(debugger, command, result, internal_dict):
             "graph",
             var_name,
             session,
-            lambda fresh: _compute_graph_render(fresh, directed=directed),
+            lambda fresh: _compute_graph_render(fresh, directed=directed, include_html=False),
         )
