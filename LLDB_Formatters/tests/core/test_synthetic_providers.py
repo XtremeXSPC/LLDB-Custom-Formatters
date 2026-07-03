@@ -14,7 +14,8 @@ Version: 0.5.0.dev0
 import unittest
 from unittest.mock import patch
 
-from LLDB_Formatters.core.config import formatter_config_command, g_config
+from LLDB_Formatters.commands.config_command import formatter_config_command
+from LLDB_Formatters.core.config import g_config
 from LLDB_Formatters.formatters.graph import GraphProvider
 from LLDB_Formatters.formatters.linear import LinearProvider
 from LLDB_Formatters.core.synthetic_support import parse_synthetic_child_index

@@ -18,7 +18,8 @@ import json
 
 import LLDB_Formatters as formatter_package
 from LLDB_Formatters.plugins import registry as registry_module
-from LLDB_Formatters.core.config import formatter_config_command, g_config
+from LLDB_Formatters.commands.config_command import formatter_config_command
+from LLDB_Formatters.core.config import g_config
 from LLDB_Formatters.commands.diagnostics import formatter_explain_command
 from LLDB_Formatters.core.extraction import (
     ExtractedGraphStructure,

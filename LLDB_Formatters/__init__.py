@@ -20,7 +20,7 @@ except ImportError:
 # Import all modules that contain registered formatters or commands.
 # This ensures that the decorators are run and the registry is populated.
 from .core import config
-from .commands import diagnostics, json_export
+from .commands import config_command, diagnostics, json_export
 from .formatters import graph, linear, tree
 from .rendering import live_refresh, web_visualizer
 from .core.helpers import Colors, should_use_colors
@@ -31,6 +31,7 @@ from .plugins import registry
 
 __all__ = [
     "config",
+    "config_command",
     "diagnostics",
     "graph",
     "json_export",
@@ -285,7 +286,7 @@ def __lldb_init_module(debugger, internal_dict):
     command_map = {
         # Help and Config.
         "formatter_help": "LLDB_Formatters.formatter_help_command",
-        "formatter_config": "LLDB_Formatters.core.config.formatter_config_command",
+        "formatter_config": "LLDB_Formatters.commands.config_command.formatter_config_command",
         "formatter_explain": "LLDB_Formatters.commands.diagnostics.formatter_explain_command",
         "formatter_plugins": "LLDB_Formatters.plugins.loader.formatter_plugins_command",
         "formatter_types": "LLDB_Formatters.formatter_types_command",
