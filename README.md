@@ -30,14 +30,20 @@ The repository currently includes:
 - configurable tree traversal semantics and depth safeguards;
 - console commands for diagnostics, tree printing, Graphviz export, and web
   visualization;
-- packaged HTML/CSS/JavaScript assets for interactive list, tree, and graph
-  renderers;
+- packaged HTML/CSS/JavaScript assets for interactive list, sequence, tree, and
+  graph renderers;
 - release-engineering assets, including packaging metadata, a compatibility
   matrix, a benchmark suite, and CI workflow files.
 
 The project remains pre-`1.0`. Public command names are stable enough for daily
 use, but output details and compatibility claims should still be treated as part
 of an evolving development line.
+
+The core/plugin refactor is considered functionally closed for the current
+`0.5.x` milestone. Remaining work is release-oriented: run live CodeLLDB visual
+QA in an IDE environment with a trusted webview bridge, refresh compatibility
+evidence on supported toolchains, and cut release notes when preparing a public
+tag.
 
 ## Core Capabilities
 
@@ -50,10 +56,11 @@ loaded before summaries so the registration log remains easier to inspect.
 ### Interactive HTML visualizers
 
 The `weblist`, `webtree`, and `webgraph` commands generate self-contained HTML
-documents backed by bundled SVG/D3 assets. When CodeLLDB exposes its native
-webview API, the visualizers open as retained IDE panels and refresh in place;
-when it does not, the package falls back to a temporary-file workflow and
-launches the system browser.
+documents backed by bundled SVG/D3 assets. `webseq` renders contiguous storage
+as an indexed grid with filled/free slots and front/rear markers when available.
+When CodeLLDB exposes its native webview API, the visualizers open as retained
+IDE panels and refresh in place; when it does not, the package falls back to a
+temporary-file workflow and launches the system browser.
 
 ### Graphviz export
 
@@ -186,6 +193,7 @@ The package installs the following custom commands and aliases.
 | `export_tree <variable> [file.dot] [order]`                 | -                 | Export a tree to Graphviz DOT, optionally annotated with traversal order. |
 | `export_graph <variable> [file.dot] [directed\|undirected]` | -                 | Export a graph to Graphviz DOT.                                           |
 | `weblist <variable>`                                        | -                 | Open the list visualizer.                                                 |
+| `webseq <variable>`                                         | `webs`            | Open the contiguous sequence/grid visualizer.                             |
 | `webtree <variable> [preorder\|inorder\|postorder]`         | `webt`            | Open the tree visualizer.                                                 |
 | `webgraph <variable> [directed\|undirected]`                | `webg`            | Open the graph visualizer.                                                |
 

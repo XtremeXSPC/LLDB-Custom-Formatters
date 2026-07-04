@@ -1,7 +1,7 @@
 # Rendering Integration Specification
 
-Status: Draft
-Date: 2026-06-30
+Status: Implemented for the current 0.5.x milestone
+Date: 2026-07-04
 Scope: The Pretty LLDB representation-generation layer — how extraction models
 become honest, animatable visualizations inside the CodeLLDB webview, and the
 completed migration from vis.js to an ELK + SVG/D3 pipeline.
@@ -173,10 +173,12 @@ Match nodes across snapshots without inventing history:
    anchors, circular back-edge, horizontal/vertical layout, D3 transitions) +
    `list_controller.js` (selection with prev/next inspection, content search,
    animated traversal play/step/stop, layout toggle, fit, PNG/JSON export).
-   `weblist` renders the SVG template. The head/tail anchor is guaranteed
-   core-side: `ExtractedLinearStructure.resolved_head_address` falls back to the
-   first node, so custom extractors that omit `head_address` still render the
-   entry pointer. Needs live verification in CodeLLDB.
+   Complex node labels are compacted into bounded multi-line SVG labels and list
+   node boxes expand within a capped width so aggregate payloads remain readable
+   without destabilizing layout. `weblist` renders the SVG template. The head/tail
+   anchor is guaranteed core-side: `ExtractedLinearStructure.resolved_head_address`
+   falls back to the first node, so custom extractors that omit `head_address`
+   still render the entry pointer.
 
    Note: a list that is semantically circular but physically null-terminated
    (e.g. ADS `CircularLinkedList`) is reported as circular without a fabricated
@@ -185,7 +187,9 @@ Match nodes across snapshots without inventing history:
 3. **2 — stop-hook live refresh (done):** `live_refresh.py` pins opened views
    and a scripted `target stop-hook` re-renders them into the open panel on each
    stop (list/tree/graph), with unit tests. Honest diff animation (5.1) on top
-   of the live feed remains future work. Needs live verification in CodeLLDB.
+   of the live feed remains future work. The JavaScript update handler awaits
+   async renderer updates before resynchronizing panels, which keeps graph
+   relayouts from racing the details panel.
 4. **3 — sequence (grid) view (done):** the normalized linear model carries
    optional sequence metadata (`capacity`, `sequence_kind`, `front_index`,
    `rear_index`, `is_contiguous`); `build_sequence_renderer_payload` emits filled
@@ -220,7 +224,12 @@ Match nodes across snapshots without inventing history:
 ## 9. Testing
 
 - Renderer payloads and schema serialization are tested from hand-built models
-  (no live LLDB): see `tests/test_linked_list_model.py`.
-- Each migrated view keeps golden-payload coverage.
-- Browser rendering is verified manually in CodeLLDB per slice, mirroring the
-  webview-session spike workflow.
+  and schema-backed fixtures under `LLDB_Formatters/tests/rendering`.
+- Each migrated view keeps focused renderer/webview coverage, and
+  `LLDB_Formatters/tests/js/webview_smoke.test.js` loads the bundled JavaScript
+  assets in one VM context to catch global collisions, dependency regressions,
+  adaptive label behavior, and live-update registration issues.
+- Browser rendering should still be verified manually in a trusted CodeLLDB IDE
+  session before a public release tag. The local automation path can be blocked
+  by host trust boundaries, so this remains release evidence rather than a unit
+  test requirement.
